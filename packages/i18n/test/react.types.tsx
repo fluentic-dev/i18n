@@ -151,3 +151,30 @@ t.jsx(descriptorField, { name: shared });
 // @ts-expect-error Descriptor factories must also return a ready-to-render descriptor.
 t.msg(descriptorField, { name: () => shared });
 t.jsx(descriptorField, { name: t.msg('No params', {}) });
+
+const layoutMessage = t.msg('See <layout>{name}</layout>', { layout: t.jsx, name: String });
+const layoutElement = <button type='button' />;
+t.jsx('See <layout>{name}</layout>', { layout: layoutElement, name: 'Room' });
+t.jsx('See {layout}', { layout: () => <>Room</> });
+t.jsx(layoutMessage, { layout: layoutElement, name: 'Room' });
+t.jsx(layoutMessage, { layout: 'Room', name: 'Room' });
+t.jsx(layoutMessage, { layout: 1, name: 'Room' });
+t.text(layoutMessage, { layout: 'Room', name: 'Room' });
+t.text(layoutMessage, { layout: () => 1, name: 'Room' });
+t.try(t.jsx, layoutMessage, { layout: layoutElement, name: 'Room' });
+t.try(t.text, layoutMessage, { layout: 1, name: 'Room' });
+t.jsx(t.msg(layoutMessage, { layout: 'Room', name: 'Room' }), { layout: layoutElement });
+// @ts-expect-error Text rendering only accepts a scalar for a JSX schema.
+t.text(layoutMessage, { layout: layoutElement, name: 'Room' });
+// @ts-expect-error t.try preserves the text renderer's scalar restriction.
+t.try(t.text, layoutMessage, { layout: layoutElement, name: 'Room' });
+// @ts-expect-error JSX elements are only accepted through t.jsx.
+t.text('See {layout}', { layout: () => layoutElement });
+// @ts-expect-error An array of elements must be wrapped in a fragment.
+t.jsx('See {layout}', { layout: [layoutElement] });
+// @ts-expect-error The JSX schema only accepts elements, strings, and numbers.
+t.jsx(layoutMessage, { layout: false, name: 'Room' });
+// @ts-expect-error The schema requires a marker.
+t.msg('See {layout}', { layout: layoutElement });
+// @ts-expect-error Binding values must work with both renderers.
+t.msg(layoutMessage, { layout: layoutElement, name: 'Room' });

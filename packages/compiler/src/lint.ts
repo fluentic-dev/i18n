@@ -171,10 +171,10 @@ export function lintSource(
           }
         }
         for (const [name, kinds] of requirements) {
-          // Tag handlers cannot be expressed by the primitive descriptor schema.
-          if (method === 'msg' && kinds.size === 1 && kinds.has('tag')) continue;
           const value = properties.get(name);
           if (!value) {
+            // Tag handlers may also be supplied at render time.
+            if (method === 'msg' && kinds.size === 1 && kinds.has('tag')) continue;
             if (!unknownKeys) {
               diagnostic(
                 method === 'msg' ? 'warning' : 'error',
@@ -189,22 +189,26 @@ export function lintSource(
               ['String', 'Number', 'Boolean', 'Date'].includes(value.node.name)
             ? value.node.name
             : null;
-          const descriptorConstructor = value.isMemberExpression() && memberName(value) === 'msg' &&
-            resolve(value.get('object'));
-          const constructor = primitiveConstructor ?? (descriptorConstructor ? 't.msg' : null);
+          const methodName = memberName(value);
+          const schemaMarker = value.isMemberExpression() && (methodName === 'msg' || methodName === 'jsx') &&
+              resolve(value.get('object'))
+            ? `t.${methodName}`
+            : null;
+          const constructor = primitiveConstructor ?? schemaMarker;
+          const jsxElement = value.isJSXElement() || value.isJSXFragment();
           if (method === 'msg') {
             if (
               constructor && ((kinds.has('number') && constructor !== 'Number') ||
                 (kinds.has('date') && constructor !== 'Date' && constructor !== 'Number'))
             ) {
               diagnostic('warning', 'schema-type', `Schema for ${JSON.stringify(name)} does not match its ICU type.`);
-            } else if (value.isLiteral()) {
+            } else if (value.isLiteral() || jsxElement) {
               diagnostic(
                 'error',
                 'invalid-schema',
                 `Schema for ${
                   JSON.stringify(name)
-                } must use a constructor such as String or Number, or t.msg for a descriptor.`,
+                } must use a constructor such as String or Number, t.msg for a descriptor, or t.jsx for a JSX-capable parameter.`,
               );
             }
           } else if (constructor) {
@@ -213,11 +217,13 @@ export function lintSource(
               'schema-as-value',
               `Pass a runtime value for ${JSON.stringify(name)}, not ${constructor}.`,
             );
+          } else if (method === 'text' && jsxElement) {
+            diagnostic('error', 'param-type', `Parameter ${JSON.stringify(name)} requires a text value for t.text.`);
           } else if (value.isIdentifier({ name: 'undefined' }) && !value.scope.getBinding('undefined')) {
             diagnostic('error', 'missing-param', `Parameter ${JSON.stringify(name)} is undefined.`);
           } else if (
             (kinds.has('number') || kinds.has('date')) &&
-            (value.isStringLiteral() || value.isBooleanLiteral() || value.isNullLiteral())
+            (value.isStringLiteral() || value.isBooleanLiteral() || value.isNullLiteral() || jsxElement)
           ) {
             diagnostic(
               'error',

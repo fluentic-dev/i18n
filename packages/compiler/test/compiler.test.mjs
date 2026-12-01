@@ -461,3 +461,24 @@ test('descriptor binding compiles without extracting parameter values as source 
   assert.equal(t.text(fixture.inline), 'Hello Ada');
   assert.equal(t.text(fixture.bindImported(fixture.bound, t.msg(['arrival', 'arrival']))), 'Revenue, by arrival');
 });
+
+test('compiles JSX schema markers from root and scoped translators', () => {
+  const result = transform(
+    `
+    import { t } from '@fluentic/i18n';
+    const scoped = t.context('room');
+    export const message = scoped.msg('See <layout>{name}</layout> at {floor}', {
+      layout: scoped.jsx, name: t.context('label').jsx, floor: t.jsx,
+    });
+    export const render = () => t.jsx(message, { layout: <button />, name: 'Room', floor: 1 });
+  `,
+    { filename: 'room.tsx' },
+  );
+  assert.match(result.code, /layout: _tc\.jsx/);
+  assert.match(result.code, /name: _tc\.jsx/);
+  assert.match(result.code, /floor: t\.jsx/);
+  assert.match(result.code, /layout: <button \/>/);
+  assert.doesNotMatch(result.code, /\.context\(/);
+  assert.equal(result.messages.length, 1);
+  assert.equal(result.messages[0].context, 'room');
+});

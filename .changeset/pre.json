@@ -23,6 +23,7 @@
     "filter-translator",
     "first-public-beta",
     "handoff",
+    "jsx-message-parameters",
     "opaque-message-descriptors",
     "refresh-handoff-input",
     "string-descriptor-params",

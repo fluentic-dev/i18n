@@ -40,6 +40,7 @@ export function installReactAdapter(runtime: Runtime, lineBreak: React.ReactNode
     React.createElement(TranslatedMessage, { render });
   runtime.jsxCallbackHandler = (render) =>
     React.createElement(ReactiveJsxCallback, { render: render as () => React.ReactNode });
+  runtime.isJsxElement = React.isValidElement;
   runtime.tagElement = (element) => {
     if (!React.isValidElement(element)) throw new TypeError('[i18n] t.tag expects a handler or React element');
 

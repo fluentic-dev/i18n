@@ -1,13 +1,17 @@
 import {
   isMessageDescriptor,
   isMessageDescriptorSchema,
+  isMessageJsxSchema,
   isMessageSchemaValue,
   isMessageTagHandler,
 } from '../core/types';
-import type { MessageFormatOptions, MessageParam, MessageSchema, MessageSchemaValue } from '../core/types';
+import type { JsxMessageParam, MessageFormatOptions, MessageSchema, MessageSchemaValue } from '../core/types';
 import type { CompactMessage } from './compact';
 import { getMessageData, normalizeMessage } from './message';
 import { type Formats, getFormats, getRuntime, type Runtime } from './runtime';
+
+type TagHandlers = Record<string, (chunks: unknown[]) => unknown>;
+const unwrapTag = (chunks: unknown[]) => chunks;
 
 export type Engine = (
   message: CompactMessage,
@@ -15,6 +19,7 @@ export type Engine = (
   formats: Partial<Formats>,
   values: Record<string, unknown>,
   compiled: boolean,
+  tags?: TagHandlers,
 ) => unknown[];
 
 export type Formatting = ReturnType<typeof createFormatting>;
@@ -60,14 +65,36 @@ export function createFormatting(
     const isCompiled = compiled || compiledTranslation || Array.isArray(message);
     const values: Record<string, unknown> = {};
     const params = { ...descriptor.boundParams, ...options.params };
+    let tags: TagHandlers | undefined;
     const schema: MessageSchema = descriptor.schema;
 
-    const resolve = (value: MessageParam, expected?: MessageSchemaValue, key?: string): unknown => {
-      if (isMessageTagHandler(value) && !isMessageDescriptorSchema(expected)) return value;
+    const resolve = (value: JsxMessageParam, key: string, expected?: MessageSchemaValue): unknown => {
+      const jsxSchema = isMessageJsxSchema(expected);
+      if (isMessageTagHandler(value) && !isMessageDescriptorSchema(expected) && !jsxSchema) return value;
       if (isMessageSchemaValue(value)) {
         throw new Error('[i18n] Message parameter schemas are only valid in t.msg(); pass a real value');
       }
-      if (typeof value === 'function') return resolve(value({ languageId }) as MessageParam, expected, key);
+      if (typeof value === 'function' && !isMessageTagHandler(value)) {
+        return resolve(value({ languageId }), key, expected);
+      }
+      if (jsxSchema && (typeof value === 'string' || typeof value === 'number')) {
+        (tags ??= Object.create(null))[key] = unwrapTag;
+        return value;
+      }
+      if (runtime.isJsxElement?.(value)) {
+        if (!options.params || !Object.hasOwn(options.params, key)) {
+          throw new TypeError('[i18n] JSX elements must be supplied to t.jsx(), not bound with t.msg()');
+        }
+        if (!jsx) throw new TypeError('[i18n] t.text() received a JSX element; pass a string or number');
+        if (!expected || jsxSchema) {
+          if (runtime.tagElement) (tags ??= Object.create(null))[key] = runtime.tagElement(value);
+          return value;
+        }
+      }
+      if (jsxSchema) {
+        const types = jsx ? 'a string, number, or JSX element' : 'a string or number';
+        throw new TypeError('[i18n] Message parameter "' + key + '" must be ' + types);
+      }
       if (value !== undefined && isMessageDescriptorSchema(expected) && !isMessageDescriptor(value)) {
         throw new Error('[i18n] Message parameter "' + key + '" must be a MessageDescriptor');
       }
@@ -75,11 +102,16 @@ export function createFormatting(
         if (expected === String) throw new Error('[i18n] Message parameter "' + key + '" must be a String');
         return getText({ msg: value, languageId }, runtime);
       }
+      if (jsx && value && typeof value === 'object' && !(value instanceof Date) && !expected) {
+        throw new TypeError(
+          '[i18n] Unsupported JSX parameter "' + key + '"; wrap JSX children in an element or fragment',
+        );
+      }
 
       return value;
     };
 
-    for (const [key, value] of Object.entries(params)) values[key] = resolve(value, schema[key], key);
+    for (const [key, value] of Object.entries(params)) values[key] = resolve(value, key, schema[key]);
     values.break = jsx ? runtime.jsxLineBreak : '\n';
 
     for (const [key, expected] of Object.entries(descriptor.schema)) {
@@ -110,6 +142,7 @@ export function createFormatting(
       getFormats(runtime, languageId),
       values,
       isCompiled,
+      tags,
     );
   };
 

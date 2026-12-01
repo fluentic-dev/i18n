@@ -52,7 +52,7 @@ function Metric() {
 }
 ```
 
-`t.msg(descriptor, params)` requires all params declared by the original schema and returns a new, frozen descriptor. It copies the params and preserves the original context, notes, metadata, and compiled identity. The original descriptor is unchanged. Callbacks and nested descriptors resolve at render time, so `t.jsx(bound)` continues to update when the language changes. `String` fields accept external strings or callbacks returning strings. Fields declared as `t.msg` require message descriptors or callbacks returning descriptors; bind any required params on the nested message first.
+`t.msg(descriptor, params)` requires all params declared by the original schema and returns a new, frozen descriptor. It copies the params and preserves the original context, notes, metadata, and compiled identity. The original descriptor is unchanged. Callbacks and nested descriptors resolve at render time, so `t.jsx(bound)` continues to update when the language changes. `String` fields accept external strings or callbacks returning strings. Fields declared as `t.msg` require message descriptors or callbacks returning descriptors; bind any required params on the nested message first. Fields declared as `t.jsx` accept strings or numbers in either renderer and JSX elements at `t.jsx()` render sites. See [tags and JSX](./learn/tags#reuse-tagged-message-descriptors).
 
 `t.text(bound)`, `t.jsx(bound)`, and `t.try(t.text, bound)` need no additional params. You can pass typed overrides at render time or create another descriptor with `t.msg(bound, overrides)`; those overrides merge with the bound values. Initial binding requires all declared params, rather than supporting partial binding.
 

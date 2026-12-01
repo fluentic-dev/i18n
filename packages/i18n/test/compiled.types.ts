@@ -1,6 +1,6 @@
 import React from 'react';
 import '../src/react';
-import { t } from '../src/compiled';
+import { type CompiledPayload, t } from '../src/compiled';
 const descriptor = t.msg(['id', ['Hello ', [0, 'name']]], { name: String });
 const text: string = t.text(descriptor, { name: 'Ada' });
 t.try(t.text, descriptor, { name: 'Ada' });
@@ -59,3 +59,16 @@ t.jsx(descriptorField, { name: descriptor });
 // @ts-expect-error Factories must return a descriptor with its required params bound.
 t.msg(descriptorField, { name: () => descriptor });
 t.jsx(descriptorField, { name: t.msg(descriptor, { name: 'Ada' }) });
+
+const layoutPayload: CompiledPayload = ['layout', ['See ', [0, 'layout']]];
+const layout = React.createElement('button');
+const richLayout = t.msg(layoutPayload, { layout: t.jsx });
+t.jsx(layoutPayload, { layout });
+t.jsx(richLayout, { layout });
+t.try(t.jsx, richLayout, { layout: () => layout });
+t.text(richLayout, { layout: 'Room' });
+t.try(t.text, richLayout, { layout: 1 });
+// @ts-expect-error The compiled text renderer only accepts a scalar for a JSX schema.
+t.text(richLayout, { layout });
+// @ts-expect-error The compiled binding cannot store JSX elements.
+t.msg(richLayout, { layout });

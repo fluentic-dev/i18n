@@ -21,13 +21,14 @@ try {
   }
   await Promise.all(Array.from({ length: 12 }, async (_, i) => {
     const language = i % 2 ? 'fr' : 'en';
-    const expected = language === 'fr' ? 'Bonjour Ada' : 'Hello Ada';
+    const greeting = language === 'fr' ? 'Bonjour' : 'Hello';
+    const expected = greeting + ' Ada';
     const response = await fetch(`http://localhost:${port}`, { headers: { cookie: `language=${language}` } });
     const html = await response.text();
     assert.equal(response.status, 200, log);
     if (languageMode === 'url') assert.equal(new URL(response.url).pathname, `/${language}`);
     assert.ok(html.includes(`<title>${expected}</title>`), 'metadata: ' + expected);
-    assert.ok(html.includes(`<h1>${expected}</h1>`), 'server JSX: ' + expected);
+    assert.ok(html.includes(`<h1>${greeting} <strong>Ada</strong></h1>`), 'server JSX: ' + expected);
     assert.ok(html.includes(`title="${expected}"`), 'client SSR attribute: ' + expected);
     const checkHeaders = languageMode === 'url'
       ? { 'x-fluentic-language': language }

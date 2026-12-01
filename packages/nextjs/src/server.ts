@@ -13,6 +13,7 @@ const explicitScope = new AsyncLocalStorage<ManagedI18n>();
 function createServerManaged() {
   const managed = createI18nManager();
   managed.runtime.jsxHandler = (_options, render) => React.createElement(ServerMessage, { render });
+  managed.runtime.isJsxElement = React.isValidElement;
   managed.runtime.tagElement = (element) => {
     if (!React.isValidElement(element)) throw new TypeError('[i18n] t.tag expects a React element or handler');
     return (chunks) => React.cloneElement(element, undefined, ...chunks as React.ReactNode[]);

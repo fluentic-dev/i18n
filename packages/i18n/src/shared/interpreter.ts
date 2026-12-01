@@ -34,7 +34,7 @@ const timeDefaults = {
   long: { hour: 'numeric', minute: 'numeric', second: 'numeric', timeZoneName: 'short' },
   full: { hour: 'numeric', minute: 'numeric', second: 'numeric', timeZoneName: 'long' },
 };
-export const interpret: Engine = (message, locale, formats, values) => {
+export const interpret: Engine = (message, locale, formats, values, _compiled, tags) => {
   const number = (value: number, options?: Intl.NumberFormatOptions) =>
     cached(numberCache, JSON.stringify([locale, options]), () => new Intl.NumberFormat(locale, options)).format(value);
 
@@ -116,8 +116,9 @@ export const interpret: Engine = (message, locale, formats, values) => {
           ).select(adjusted);
         append(render(branches[key] ?? branches.other, adjusted));
       } else if (op === 7) {
-        if (typeof value !== 'function') throw new TypeError('[i18n] rich tag ' + name + ' requires a handler');
-        append(value(render(part[2], pound)));
+        const handler = tags?.[name] ?? value;
+        if (typeof handler !== 'function') throw new TypeError('[i18n] rich tag ' + name + ' requires a handler');
+        append(handler(render(part[2], pound)));
       }
     }
 

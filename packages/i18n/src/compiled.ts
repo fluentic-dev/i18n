@@ -6,8 +6,10 @@ import type {
   I18nJsxOutput,
   I18nTagElement,
   I18nTagValue,
+  JsxMessageParams,
   MessageDescriptor,
   MessageDescriptorSchema,
+  MessageJsxSchema,
   MessageParams,
   MessageSchema,
   TryRenderArgs,
@@ -15,7 +17,7 @@ import type {
 import type { CompactMessage } from './shared/compact';
 import { createFormatting } from './shared/formatting';
 import { interpret } from './shared/interpreter';
-import { bindMessage, cloneMessage, createMessage, markMessageFactory } from './shared/message';
+import { bindMessage, cloneMessage, createMessage, markJsxRenderer, markMessageFactory } from './shared/message';
 import { createTagHandler, getRuntime, noTranslate, renderJsxCallback } from './shared/runtime';
 
 export type CompiledPayload = readonly [id: string, fallback: CompactMessage];
@@ -32,10 +34,10 @@ export type CompiledTextRenderer = {
 export type CompiledJsxRenderer = {
   <Text extends string, Schema extends MessageSchema | undefined, Bound extends boolean = boolean>(
     message: MessageDescriptor<Text, Schema, Bound>,
-    ...args: DescriptorRenderArgs<Schema, Bound>
+    ...args: DescriptorRenderArgs<Schema, Bound, true>
   ): I18nJsxOutput;
   (render: () => I18nTagElement): I18nJsxOutput;
-  (message: CompiledPayload, params?: MessageParams): I18nJsxOutput;
+  (message: CompiledPayload, params?: JsxMessageParams): I18nJsxOutput;
 };
 
 export type CompiledMessageFactory = MessageDescriptorSchema & {
@@ -55,7 +57,7 @@ export type CompiledTApi =
   & {
     msg: CompiledMessageFactory;
     text: CompiledTextRenderer;
-    jsx: CompiledJsxRenderer;
+    jsx: CompiledJsxRenderer & MessageJsxSchema;
     try<T>(
       renderer: CompiledTextRenderer,
       value: T,
@@ -65,7 +67,7 @@ export type CompiledTApi =
     try<T>(
       renderer: CompiledJsxRenderer,
       value: T,
-      ...args: TryRenderArgs<T>
+      ...args: TryRenderArgs<T, true>
     ): T extends AnyMessageDescriptor ? I18nJsxOutput : T;
   };
 
@@ -91,7 +93,7 @@ function descriptor<Schema extends MessageSchema | undefined = undefined>(
 
 function options(
   message: CompiledPayload | MessageDescriptor<string, MessageSchema | undefined, boolean>,
-  params?: MessageParams,
+  params?: JsxMessageParams,
 ) {
   return { msg: isMessageDescriptor(message) ? message : descriptor(message), params };
 }
@@ -113,14 +115,14 @@ export const t = {
   ) {
     return formatting.getText(options(message, params));
   },
-  jsx(
+  jsx: markJsxRenderer((
     message: CompiledPayload | MessageDescriptor<string, MessageSchema | undefined, boolean> | (() => I18nTagElement),
-    params?: MessageParams,
-  ) {
+    params?: JsxMessageParams,
+  ) => {
     if (typeof message === 'function') return renderJsxCallback(message);
 
     return formatting.getJsx(options(message, params));
-  },
+  }),
   clone: cloneMessage,
   params(params: MessageParams | null = {}) {
     return params ?? {};
@@ -134,7 +136,7 @@ export const t = {
 
     return createTagHandler(adapt(value));
   },
-  try(renderer: (message: unknown, params?: MessageParams) => unknown, value: unknown, params?: MessageParams) {
+  try(renderer: (message: unknown, params?: JsxMessageParams) => unknown, value: unknown, params?: JsxMessageParams) {
     return isMessageDescriptor(value) ? renderer(value, params) : value;
   },
   notranslate: noTranslate,

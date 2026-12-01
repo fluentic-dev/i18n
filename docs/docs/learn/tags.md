@@ -8,16 +8,16 @@ Use ICU tags to embed React elements in a translatable message. Tag handlers def
 
 ## Use an element for simple markup
 
-Pass a React element to `t.tag()` when you just need to wrap the translated content:
+Pass a React element directly to `t.jsx()` to wrap the translated content:
 
 ```tsx
 t.jsx('Hello, <strong>{name}</strong>!', {
   name: 'Ada',
-  strong: t.tag(<strong />),
+  strong: <strong />,
 });
 ```
 
-The React runtime clones the element, preserves its props, and replaces its children with the translated content. Use a callback for custom rendering logic.
+For an ICU tag, the runtime clones the element, preserves its props, and replaces its children with the translated content. An ICU argument such as `{icon}` inserts the supplied element with its children intact. Wrap multiple children in a fragment to pass them as one element. Use `t.tag()` with a callback for custom rendering logic.
 
 ## Define tag handlers
 
@@ -63,7 +63,20 @@ export function Agreement() {
 }
 ```
 
-The descriptor works the same way as a literal passed directly to `t.jsx()`.
+Declare a slot with `t.jsx` in the schema to use the same descriptor for rich and plain-text output:
+
+```tsx
+const room = t.msg('See <layout>{name}</layout> at {floor}', {
+  layout: t.jsx,
+  name: String,
+  floor: t.jsx,
+});
+
+t.jsx(room, { layout: <button type='button' />, name: 'Main hall', floor: 2 });
+t.text(room, { layout: '', name: 'Main hall', floor: 2 });
+```
+
+A slot declared with `t.jsx` accepts an element, string, or number in `t.jsx()`. In `t.text()` and when binding a value with `t.msg(descriptor, params)`, it accepts a string or number. A scalar used as an ICU argument is interpolated. A scalar used for an ICU tag leaves the translated children in place without wrapping them.
 
 ## Combine tags and params
 

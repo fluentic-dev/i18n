@@ -420,3 +420,63 @@ test('descriptors snapshot schemas while params preserves supplied objects', asy
     assert.deepEqual(api.params(null), {});
   }
 });
+
+test('direct JSX elements and renderer-dependent schemas work in raw and compact ICU', async () => {
+  const { t: compiled } = await import('../dist/compiled.js');
+  const source = 'See {layout}: <layout>{name}</layout>';
+  const raw = ['See ', [0, 'layout'], ': ', [7, 'layout', [[0, 'name']]]];
+  const translation = [[7, 'layout', [[0, 'name']]], ' : ', [0, 'layout']];
+
+  for (const [api, message] of [[t, source], [compiled, ['layout', raw]]]) {
+    await reset(({ languageId }) =>
+      languageId === 'fr'
+        ? api === t
+          ? [record(source, '<layout>{name}</layout> : {layout}')]
+          : [{ compiled: true }, ['layout', translation]]
+        : []
+    );
+    const descriptor = api.msg(message, { layout: api.jsx, name: String });
+    const template = React.createElement('button', { type: 'button' }, 'original');
+    const original = { type: 'button', props: { type: 'button' }, children: ['original'] };
+    const wrapped = { ...original, children: ['Room'] };
+    const params = { layout: template, name: 'Room' };
+    assert.equal(api.text(descriptor, { layout: 'South', name: 'Room' }), 'See South: Room');
+    assert.equal(api.text(descriptor, { layout: 0, name: 'Room' }), 'See 0: Room');
+    assert.equal(api.text(api.msg(descriptor, { layout: 0, name: 'Room' })), 'See 0: Room');
+    assert.throws(() => api.text(descriptor, params), /JSX element/);
+    assert.throws(() => api.text(descriptor, { layout: false, name: 'Room' }), /must be a string or number/);
+    assert.throws(() => api.text(message, params), /JSX element/);
+    assert.throws(() => api.msg(message, params), /Invalid message schema/);
+    assert.throws(() => api.msg(descriptor, params), /not bound with t.msg/);
+
+    let root;
+    await act(async () => {
+      root = create(React.createElement(
+        'main',
+        null,
+        React.createElement('div', null, api.jsx(message, params)),
+        React.createElement('div', null, api.try(api.jsx, descriptor, { ...params, layout: () => template })),
+        React.createElement('div', null, api.jsx(descriptor, { ...params, layout: 'South' })),
+        React.createElement('div', null, api.jsx(descriptor, { ...params, layout: 0 })),
+      ));
+    });
+    assert.deepEqual(root.toJSON().children.map((row) => row.children), [
+      ['See ', original, ': ', wrapped],
+      ['See ', original, ': ', wrapped],
+      ['See South: Room'],
+      ['See 0: Room'],
+    ]);
+    await act(async () => {
+      await I18nManager.setLanguageId('fr');
+    });
+    assert.deepEqual(root.toJSON().children.map((row) => row.children), [
+      [wrapped, ' : ', original],
+      [wrapped, ' : ', original],
+      ['Room : South'],
+      ['Room : 0'],
+    ]);
+    assert.equal(api.text(descriptor, { layout: 0, name: 'Room' }), 'Room : 0');
+    assert.equal(template.props.children, 'original');
+    await act(async () => root.unmount());
+  }
+});

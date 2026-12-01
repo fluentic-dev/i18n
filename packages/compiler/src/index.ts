@@ -174,12 +174,32 @@ export function compileProgram(code: string, filename: string, options: Compiler
     return path;
   };
 
+  const jsxSchemaReferences = new Set<NodePath>();
+  const isJsxSchemaReference = (member: NodePath) => {
+    if (!member.isMemberExpression() || memberName(member) !== 'jsx') return false;
+    const value = expressionUse(member);
+    const property = value.parentPath;
+    if (!property?.isObjectProperty() || property.get('value') !== value) return false;
+    const schema = property.parentPath;
+    if (!schema?.isObjectExpression()) return false;
+    const argument = expressionUse(schema);
+    const call = argument.parentPath;
+    if (!call?.isCallExpression() || call.get('arguments.1') !== argument) return false;
+    const callee = call.get('callee');
+    return callee.isMemberExpression() && memberName(callee) === 'msg' && analysis.resolve(callee.get('object'));
+  };
   for (const path of analysis.scopeCalls) {
     const use = expressionUse(path);
     const parent = use.parentPath;
 
     if (parent?.isVariableDeclarator() || parent?.isExpressionStatement()) continue;
-    if (parent?.isMemberExpression() && parent.get('object') === use && parent.parentPath?.isCallExpression()) continue;
+    if (parent?.isMemberExpression() && parent.get('object') === use) {
+      if (parent.parentPath?.isCallExpression()) continue;
+      if (isJsxSchemaReference(parent)) {
+        jsxSchemaReferences.add(parent);
+        continue;
+      }
+    }
     throw new Error('[i18n] scoped translator escapes same-file message calls');
   }
   for (const binding of analysis.scopedBindings) {
@@ -197,6 +217,10 @@ export function compileProgram(code: string, filename: string, options: Compiler
       if (parent?.isMemberExpression() && parent.get('object') === use) {
         const method = memberName(parent);
 
+        if (isJsxSchemaReference(parent)) {
+          jsxSchemaReferences.add(parent);
+          continue;
+        }
         if (
           method && ['msg', 'text', 'jsx', 'context', 'note', 'meta'].includes(method) &&
           parent.parentPath?.isCallExpression()
@@ -211,7 +235,7 @@ export function compileProgram(code: string, filename: string, options: Compiler
   const rendererHook = program!.scope.generateUidIdentifier('useI18nRenderer');
   const rendererBindings = new Map<FunctionPath, b.Identifier>();
 
-  if (plans.length) {
+  if (plans.length || jsxSchemaReferences.size) {
     program!.unshiftContainer(
       'body',
       b.importDeclaration([b.importSpecifier(helper, b.identifier('t'))], b.stringLiteral('@fluentic/i18n/compiled')),
@@ -260,6 +284,9 @@ export function compileProgram(code: string, filename: string, options: Compiler
       b.inherits(replacement, path.node.arguments[0]);
       path.node.arguments[0] = replacement;
     }
+  }
+  for (const reference of jsxSchemaReferences) {
+    reference.replaceWith(b.memberExpression(b.cloneNode(helper), b.identifier('jsx')));
   }
   // All scope uses were checked before mutation. Remove aliases from leaves to roots.
   let removed = true;

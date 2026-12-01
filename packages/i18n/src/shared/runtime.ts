@@ -21,6 +21,7 @@ export type Runtime = {
   jsxLineBreak: unknown;
   jsxHandler: ((options: MessageFormatOptions, render: PartsRenderer) => unknown) | null;
   jsxCallbackHandler: ((render: () => unknown) => unknown) | null;
+  isJsxElement?: (value: unknown) => boolean;
   tagElement: ((element: unknown) => (chunks: unknown[]) => unknown) | null;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => unknown;

@@ -1,16 +1,25 @@
 import type { CompactMessage } from '../shared/compact';
 import type { Formatting } from '../shared/formatting';
-import { bindMessage, cloneMessage, createMessage, markMessageFactory, normalizeMessage } from '../shared/message';
+import {
+  bindMessage,
+  cloneMessage,
+  createMessage,
+  markJsxRenderer,
+  markMessageFactory,
+  normalizeMessage,
+} from '../shared/message';
 import { createTagHandler, getRuntime, noTranslate, renderJsxCallback } from '../shared/runtime';
 import type { I18nJsxOutput, I18nTagElement, I18nTagValue } from './types';
 import { isMessageDescriptor } from './types';
 import type {
   AnyMessageDescriptor,
   DescriptorRenderArgs,
+  JsxMessageParams,
   JsxRenderer,
   MessageDescriptor,
   MessageDescriptorSchema,
   MessageInput,
+  MessageJsxSchema,
   MessageMeta,
   MessageParams,
   MessageSchema,
@@ -39,7 +48,7 @@ export type MessageApi<JsxOutput = unknown> = {
   meta(meta: MessageMeta): MessageApi<JsxOutput>;
   msg: MessageFactory;
   text: TextRenderer;
-  jsx: JsxRenderer<JsxOutput>;
+  jsx: JsxRenderer<JsxOutput> & MessageJsxSchema;
 };
 
 export type TApi<JsxOutput = unknown, TagValue = unknown> = MessageApi<JsxOutput> & {
@@ -59,7 +68,7 @@ export type TApi<JsxOutput = unknown, TagValue = unknown> = MessageApi<JsxOutput
   try<T>(
     renderer: JsxRenderer<JsxOutput>,
     value: T,
-    ...args: TryRenderArgs<T>
+    ...args: TryRenderArgs<T, true>
   ): T extends AnyMessageDescriptor ? JsxOutput : T;
   notranslate: typeof noTranslate;
 };
@@ -84,11 +93,11 @@ export function createT({ getText, getJsx }: Formatting): TApi<I18nJsxOutput, I1
       text(message: MessageInput, params?: MessageParams) {
         return getText(toFormatOptions(message, params, scope));
       },
-      jsx(message: MessageInput | (() => I18nTagElement), params?: MessageParams) {
+      jsx: markJsxRenderer((message: MessageInput | (() => I18nTagElement), params?: JsxMessageParams) => {
         if (typeof message === 'function') return renderJsxCallback(message);
 
         return getJsx(toFormatOptions(message, params, scope));
-      },
+      }),
     } as MessageApi;
   };
 
@@ -108,7 +117,7 @@ export function createT({ getText, getJsx }: Formatting): TApi<I18nJsxOutput, I1
     });
   };
 
-  const toFormatOptions = (message: MessageInput, params: MessageParams | undefined, scope: MessageScope) => {
+  const toFormatOptions = (message: MessageInput, params: JsxMessageParams | undefined, scope: MessageScope) => {
     if (isMessageDescriptor(message)) return { msg: message, params };
 
     return { msg: createDescriptor(message, undefined, scope), params };
@@ -132,9 +141,9 @@ export function createT({ getText, getJsx }: Formatting): TApi<I18nJsxOutput, I1
 
       return createTagHandler(handler);
     },
-    try<T>(renderer: TextRenderer | JsxRenderer, value: T, params?: MessageParams) {
+    try<T>(renderer: TextRenderer | JsxRenderer, value: T, params?: JsxMessageParams) {
       return isMessageDescriptor(value)
-        ? (renderer as (message: MessageInput, params?: MessageParams) => unknown)(value, params)
+        ? (renderer as (message: MessageInput, params?: JsxMessageParams) => unknown)(value, params)
         : value;
     },
     notranslate: noTranslate,

@@ -659,3 +659,14 @@ test('CLI lint and extraction support descriptor schemas, bindings, and direct n
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /0 errors · 0 warnings/);
 });
+
+test('source lint recognizes JSX schemas and checks where elements can be passed', () => {
+  const result = scan(`
+    t.msg('See <layout>{name}</layout>', { layout: t.jsx, name: String });
+    t.jsx('See <layout>{name}</layout>', { layout: <button />, name: 'Room' });
+    t.msg('See <layout>the room</layout>', { layout: <button /> });
+    t.jsx('See {layout}', { layout: t.jsx });
+    t.text('See {layout}', { layout: <>Room</> });
+  `);
+  assert.deepEqual(result.diagnostics.map(({ code }) => code), ['invalid-schema', 'schema-as-value', 'param-type']);
+});

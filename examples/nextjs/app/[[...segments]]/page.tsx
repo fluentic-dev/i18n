@@ -4,7 +4,7 @@ import type { LanguageId } from '../../i18n/languages';
 import Client from '../client';
 
 const account = t.context('account');
-const greeting = account.msg('Hello {name}', { name: String });
+const greeting = account.msg('Hello {name}', { name: t.jsx });
 
 export async function generateMetadata() {
   await ready();
@@ -17,7 +17,7 @@ export default async function Page() {
 
   return (
     <main>
-      <h1>{t.jsx(greeting, { name: 'Ada' })}</h1>
+      <h1>{t.jsx(greeting, { name: <strong>Ada</strong> })}</h1>
       <Client languageId={snapshot.languageId as LanguageId} />
     </main>
   );

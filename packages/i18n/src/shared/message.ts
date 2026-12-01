@@ -3,14 +3,18 @@ import type {
   MessageContext,
   MessageDescriptor,
   MessageDescriptorSchema,
+  MessageJsxSchema,
   MessageMeta,
   MessageParams,
   MessageSchema,
+  MessageSchemaValue,
 } from '../core/types';
 import type { CompactMessage } from './compact';
+import { getRuntime } from './runtime';
 
 const DATA = Symbol.for('@fluentic/i18n/message');
 const FACTORY = Symbol.for('@fluentic/i18n/message-factory');
+const JSX = Symbol.for('@fluentic/i18n/message-jsx');
 
 type MessageData = {
   readonly text: string;
@@ -30,6 +34,11 @@ export function createMessage<
 >(
   data: MessageData,
 ): MessageDescriptor<Text, Schema, Bound> {
+  for (const [name, value] of Object.entries(data.schema)) {
+    if (value !== undefined && !isMessageSchemaValue(value)) {
+      throw new TypeError('[i18n] Invalid message schema for "' + name + '"; use a schema marker in t.msg()');
+    }
+  }
   const internal: InternalMessage = {
     [DATA]: Object.freeze({
       ...data,
@@ -59,6 +68,22 @@ export function isMessageDescriptorSchema(value: unknown): value is MessageDescr
   return typeof value === 'function' && FACTORY in value && value[FACTORY] === true;
 }
 
+export function markJsxRenderer<Renderer extends (...args: never[]) => unknown>(
+  renderer: Renderer,
+): Renderer & MessageJsxSchema {
+  Object.defineProperty(renderer, JSX, { value: true });
+  return renderer as Renderer & MessageJsxSchema;
+}
+
+export function isMessageJsxSchema(value: unknown): value is MessageJsxSchema {
+  return typeof value === 'function' && JSX in value && value[JSX] === true;
+}
+
+export function isMessageSchemaValue(value: unknown): value is MessageSchemaValue {
+  return value === String || value === Number || value === Boolean || value === Date ||
+    isMessageDescriptorSchema(value) || isMessageJsxSchema(value);
+}
+
 export function cloneMessage<Text extends string, Schema extends MessageSchema | undefined, Bound extends boolean>(
   message: MessageDescriptor<Text, Schema, Bound>,
 ): MessageDescriptor<Text, Schema, Bound> {
@@ -71,6 +96,10 @@ export function bindMessage<Text extends string, Schema extends MessageSchema | 
   params?: MessageParams,
 ): MessageDescriptor<Text, Schema, true> {
   const data = getMessageData(message);
+  const isJsxElement = params && getRuntime().isJsxElement;
+  if (isJsxElement && Object.values(params).some(isJsxElement)) {
+    throw new TypeError('[i18n] JSX elements must be supplied to t.jsx(), not bound with t.msg()');
+  }
   return createMessage({
     ...data,
     boundParams: Object.freeze({ ...data.boundParams, ...params }),
