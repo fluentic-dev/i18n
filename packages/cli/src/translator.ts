@@ -10,7 +10,12 @@ export function defineTranslator(options: TranslatorOptions): DefinedTranslator 
   if (batch !== false && (!Number.isInteger(batch) || batch < 1)) {
     throw new Error('Translator batch must be a positive integer or false');
   }
+  const concurrency = options.concurrency === undefined ? 1 : options.concurrency;
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
+    throw new Error('Translator concurrency must be a positive integer');
+  }
   return Object.freeze({
+    concurrency,
     translate: options.translate,
     support: options.support,
     batch,

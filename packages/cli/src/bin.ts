@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Command, CommanderError } from 'commander';
+import { Command, CommanderError, InvalidArgumentError } from 'commander';
 import { createJiti } from 'jiti';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import { contextualError } from './errors';
 import { createConsoleReporter, type Reporter } from './events';
 import { lint } from './lint';
 import { conflict, exportTranslations, extract, importTranslations, merge, translateAuto, update } from './run';
+import { withTranslationProgress } from './translation-progress';
 
 const program = new Command();
 program.name('fluentic-i18n').description('Fluentic i18n extraction and catalog tooling.').option(
@@ -31,14 +32,14 @@ function writeOutput(text: string, error = false): void {
 }
 let activeReporter: Reporter | undefined;
 const reporter = () =>
-  activeReporter ??= createConsoleReporter(
+  activeReporter ??= withTranslationProgress(createConsoleReporter(
     (line) => writeOutput(line + '\n'),
     (line) => writeOutput(line + '\n', true),
     {
       verbose: program.opts().verbose,
       color: program.opts().color === false ? false : undefined,
     },
-  );
+  ));
 
 async function loadConfig() {
   const requested = program.opts().config as string | undefined;
@@ -75,22 +76,33 @@ const descriptions = {
   update: 'Extract messages, translate missing entries, and rebuild catalogs',
 };
 
-for (
-  const [name, action] of [
-    ['extract', extract],
-    ['merge', merge],
-    ['conflict', conflict],
-    ['translate', translateAuto],
-    [
-      'update',
-      update,
-    ],
-  ] as const
-) {
+function parseConcurrency(value: string): number | true {
+  if (value === 'true') return true;
+  if (value === 'false') return 1;
+  const limit = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(limit) || limit < 1) {
+    throw new InvalidArgumentError('Expected a positive integer, true, or false.');
+  }
+  return limit;
+}
+
+for (const [name, action] of [['extract', extract], ['merge', merge], ['conflict', conflict]] as const) {
   program.command(name).description(descriptions[name]).action(async () => {
-    const config = await loadConfig();
-    await action(config, reporter());
+    await action(await loadConfig(), reporter());
   });
+}
+
+for (const [name, action] of [['translate', translateAuto], ['update', update]] as const) {
+  program.command(name).description(descriptions[name])
+    .option(
+      '--concurrency [value]',
+      'Maximum simultaneous translator calls (true: provider setting or 1, false: 1)',
+      parseConcurrency,
+    )
+    .action(async (options: { concurrency?: number | true; }) => {
+      const limit = typeof options.concurrency === 'number' ? options.concurrency : undefined;
+      await action(await loadConfig(), reporter(), limit);
+    });
 }
 
 program.command('lint')

@@ -457,3 +457,40 @@ test('conflict separates its introductory INFO and final Status from phase headi
   assert.match(result.stdout, /\n\nDONE  conflict \([^\n]+\)\n\n$/);
   assert.doesNotMatch(result.stdout, /\n{3}/);
 });
+
+test('translate and update resolve CLI concurrency against the selected translator', async (t) => {
+  const f = await fixture(t);
+  await writeFile(
+    path.join(f.root, 'src/messages.ts'),
+    "import { t } from '@fluentic/i18n'; " + Array.from({ length: 6 }, (_, i) => `t.text('message ${i}');`).join(' '),
+  );
+  for (
+    const [command, args, configured, expected] of [
+      ['update', ['--concurrency', '5'], 2, 5],
+      ['translate', ['--concurrency=false'], 3, 1],
+      ['translate', ['--concurrency', 'true'], 3, 3],
+      ['update', ['--concurrency', 'true'], undefined, 1],
+      ['translate', ['--concurrency'], 2, 2],
+      ['translate', [], 2, 2],
+    ]
+  ) {
+    await rm(path.join(f.root, 'data'), { recursive: true, force: true });
+    await f.configure(
+      `getTranslator: () => defineTranslator({batch: false, concurrency: ${configured},
+      async translate({items}) {
+        console.log('active=' + ++active);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        active--;
+        return items.map(({id, source}) => ({id, translation: source}));
+      }})`,
+      `import { defineTranslator } from ${JSON.stringify(core)}; let active = 0;`,
+    );
+    if (command === 'translate') assert.equal(f.run('extract').status, 0);
+    const result = f.run(command, ...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(Math.max(...Array.from(result.stdout.matchAll(/active=(\d+)/g), (m) => Number(m[1]))), expected);
+  }
+  for (const value of ['0', '-1', '1.5', 'many', '9007199254740992']) {
+    failed(f.run('translate', '--concurrency=' + value), /positive integer, true, or false/);
+  }
+});

@@ -1,5 +1,6 @@
 import { compileCatalog } from '@fluentic/i18n-compiler';
-import { rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type ExtractStats, extractWithCache } from './cache';
 import { getConfigEnv, type I18nConfig, prepareConfig } from './config';
@@ -16,6 +17,8 @@ import type {
   MessageRecord,
   TranslationItem,
   TranslationRecord,
+  TranslationRequest,
+  TranslationResult,
   Translator,
 } from './types';
 import { validateTranslators } from './validate-translators';
@@ -181,11 +184,16 @@ export async function conflict(config: I18nConfig, report?: Reporter): Promise<v
   });
 }
 
-export async function translateAuto(config: I18nConfig, report?: Reporter): Promise<void> {
-  await translate(config, report, true);
+export async function translateAuto(config: I18nConfig, report?: Reporter, concurrency?: number): Promise<void> {
+  await translate(config, report, true, concurrency);
 }
 
-async function translate(config: I18nConfig, report: Reporter | undefined, suggestMerge: boolean): Promise<void> {
+async function translate(
+  config: I18nConfig,
+  report: Reporter | undefined,
+  suggestMerge: boolean,
+  concurrency?: number,
+): Promise<void> {
   const prepared = (await import('./config')).prepareConfig(config);
   report?.({ type: 'phase:start', phase: 'translate' });
   const env = getConfigEnv(config);
@@ -248,46 +256,15 @@ async function translate(config: I18nConfig, report: Reporter | undefined, sugge
         items.length === 1 ? 'message' : 'messages'
       } (${prepared.languages.source} -> ${languageId})`,
     });
-    const split = translator.tag ? null : splitTaggedItems(items);
-    const requestItems: TranslationItem[] = split?.items ?? items;
-    const chunks = split?.chunks ?? new Map<string, TagChunk[]>();
-    const results = [];
-    for (const batch of chunk(requestItems, translator.batch)) {
-      try {
-        const result = await translator.translate({
-          sourceLanguageId: prepared.languages.source,
-          targetLanguageId: languageId,
-          items: batch,
-          env: request.env,
-        });
-        if (
-          !Array.isArray(result) ||
-          result.some((item) => !item || typeof item.id !== 'string' || typeof item.translation !== 'string')
-        ) {
-          throw new Error(
-            'Invalid translator response. Return an array of { id, translation } objects with string values.',
-          );
-        }
-        results.push(...result);
-      } catch (error) {
-        throw contextualError(`Translation failed for ${prepared.languages.source} -> ${languageId}`, error, {
-          Step: 'translate',
-          Languages: `${prepared.languages.source} -> ${languageId}`,
-        });
-      }
+    let translated: TranslationRecord[];
+    try {
+      translated = await translateLanguage(translator, request, paths.auto!, auto, report, concurrency);
+    } catch (error) {
+      throw contextualError(`Translation failed for ${prepared.languages.source} -> ${languageId}`, error, {
+        Step: 'translate',
+        Languages: `${prepared.languages.source} -> ${languageId}`,
+      });
     }
-    const translations = translator.tag
-      ? new Map(results.map((result) => [result.id, result.translation]))
-      : combineTaggedResults(results, chunks);
-    const translated = items.map((sourceItem) => {
-      const translation = translations.get(sourceItem.id);
-      return translation ? { ...sourceItem, translation, origin: 'auto' as const } : null;
-    }).filter(Boolean) as TranslationRecord[];
-    const translatedIds = new Set(translated.map((item) => item.id));
-    await writeRecords(paths.auto!, [
-      ...auto.filter((item) => !translatedIds.has(item.id)),
-      ...translated,
-    ]);
     totalTranslated += translated.length;
     totalMissing += items.length - translated.length;
     report?.({
@@ -332,6 +309,134 @@ function normalizeTranslator(translator: Translator): DefinedTranslator {
     : { ...translator, batch: translator.batch ?? 50, tag: translator.tag ?? false };
 }
 
+async function translateLanguage(
+  translator: DefinedTranslator,
+  request: TranslationRequest,
+  file: string,
+  auto: TranslationRecord[],
+  report?: Reporter,
+  concurrency = translator.concurrency === undefined ? 1 : translator.concurrency,
+) {
+  const split = translator.tag ? null : splitTaggedItems(request.items);
+  const batches = chunk(split?.items ?? request.items, translator.batch);
+  const source = new Map(request.items.map((item) => [item.id, item]));
+  const translated = new Map<string, TranslationRecord>();
+  const parts = new Map<string, string>();
+  const threshold = Math.min(10, Math.ceil(request.items.length / 100));
+  let saved = 0;
+  let lastSave = performance.now();
+  let scheduledAt = Infinity;
+  let timer: NodeJS.Timeout | undefined;
+  let writes = Promise.resolve();
+  let writeFailure: { error: unknown; } | undefined;
+
+  // Serialize snapshots so a slower write can never replace a newer checkpoint.
+  function checkpoint() {
+    clearTimeout(timer);
+    timer = undefined;
+    scheduledAt = Infinity;
+    writes = writes.then(async () => {
+      if (writeFailure || translated.size === saved) return;
+      const count = translated.size;
+      const records = [
+        ...auto.filter((item) => !translated.has(item.id)),
+        ...request.items.flatMap((item) => translated.get(item.id) ?? []),
+      ];
+      const temporary = `${file}.${randomUUID()}.tmp`;
+      try {
+        await writeRecords(temporary, records);
+        await rename(temporary, file);
+        saved = count;
+        lastSave = performance.now();
+        progress();
+      } finally {
+        await rm(temporary, { force: true });
+      }
+    }).catch((error) => {
+      writeFailure = { error };
+    });
+    return writes;
+  }
+
+  function collect(batch: TranslationItem[], results: TranslationResult[]) {
+    const byId = new Map(results.map((item) => [item.id, item.translation]));
+    for (const item of batch) {
+      let value = byId.get(item.id);
+      if (value === undefined) continue;
+      const id = item.originalId ?? item.id;
+      const chunks = split?.chunks.get(id);
+      if (chunks) {
+        parts.set(item.id, value);
+        if (!chunks.every((chunk) => parts.has(chunk.item.id))) continue;
+        const text = splitTagParts(source.get(id)!.source);
+        for (const chunk of chunks) {
+          text[chunk.textIndex].value = parts.get(chunk.item.id)!;
+          parts.delete(chunk.item.id);
+        }
+        value = text.map((part) => part.value).join('');
+      }
+      if (value) translated.set(id, { ...source.get(id)!, translation: value, origin: 'auto' });
+    }
+  }
+
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
+    throw new Error('Translator concurrency must be a positive integer');
+  }
+  let next = 0;
+  let active = 0;
+  let failure: { error: unknown; } | undefined;
+  const progress = () =>
+    report?.({
+      type: 'translation:progress',
+      languageId: request.targetLanguageId,
+      completed: translated.size,
+      saved,
+      active,
+      total: request.items.length,
+    });
+  async function worker() {
+    while (!failure && !writeFailure && next < batches.length) {
+      const index = next++;
+      active++;
+      try {
+        progress();
+        const result = await translator.translate({ ...request, items: batches[index] });
+        if (
+          !Array.isArray(result) ||
+          result.some((item) => !item || typeof item.id !== 'string' || typeof item.translation !== 'string')
+        ) {
+          throw new Error(
+            'Invalid translator response. Return an array of { id, translation } objects with string values.',
+          );
+        }
+        collect(batches[index], result);
+      } catch (error) {
+        failure ??= { error };
+      } finally {
+        active--;
+        progress();
+      }
+      const pending = translated.size - saved;
+      if (pending > 0) {
+        const now = performance.now();
+        // Coalesce fast responses, but flush immediately once ten messages are ready.
+        const due = pending >= 10 ? now : pending >= threshold ? lastSave + 250 : now + 5000;
+        if (due <= now) await checkpoint();
+        else if (due < scheduledAt) {
+          clearTimeout(timer);
+          scheduledAt = due;
+          timer = setTimeout(checkpoint, due - now);
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, batches.length) }, worker));
+  await checkpoint();
+  if (writeFailure) throw writeFailure.error;
+  if (failure) throw failure.error;
+  return [...translated.values()];
+}
+
 function chunk<T>(items: T[], batch: number | false): T[][] {
   const size = batch === false ? 1 : batch;
   const result: T[][] = [];
@@ -373,30 +478,6 @@ function splitTaggedItems(items: MessageRecord[]): { items: TranslationItem[]; c
   return { items: translatedItems, chunks };
 }
 
-function combineTaggedResults(
-  results: Array<{ id: string; translation: string; }>,
-  chunks: Map<string, TagChunk[]>,
-): Map<string, string> {
-  const byId = new Map(results.map((result) => [result.id, result.translation]));
-  const combined = new Map<string, string>();
-  for (const [originalId, itemChunks] of chunks) {
-    const first = itemChunks[0]?.item;
-    if (!first?.originalSource) continue;
-    const parts = splitTagParts(first.originalSource);
-    const translations = itemChunks.map((chunk) => byId.get(chunk.item.id));
-    if (translations.some((translation) => translation === undefined)) continue;
-    let textIndex = 0;
-    combined.set(
-      originalId,
-      parts.map((part) =>
-        part.type === 'tag' ? part.value : (part.value.trim().length ? translations[textIndex++] : part.value)
-      ).join(''),
-    );
-  }
-  for (const [id, translation] of byId) if (!id.includes('#chunk-')) combined.set(id, translation);
-  return combined;
-}
-
 function splitTagParts(source: string): Array<{ type: 'tag' | 'text'; value: string; }> {
   return source.split(/(<\/?[A-Za-z][\w.-]*(?:\s[^>]*)?>)/g).filter(Boolean).map((value) => ({
     type: /^<\/?[A-Za-z]/.test(value) ? 'tag' : 'text',
@@ -404,10 +485,10 @@ function splitTagParts(source: string): Array<{ type: 'tag' | 'text'; value: str
   }));
 }
 
-export async function update(config: I18nConfig, report?: Reporter): Promise<void> {
+export async function update(config: I18nConfig, report?: Reporter, concurrency?: number): Promise<void> {
   report?.({ type: 'phase:start', phase: 'update' });
   await extract(config, report);
-  await translate(config, report, false);
+  await translate(config, report, false, concurrency);
   await merge(config, report);
   report?.({
     type: 'phase:end',

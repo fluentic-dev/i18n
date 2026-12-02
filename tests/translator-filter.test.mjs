@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -177,4 +177,136 @@ test('getTranslator resolves once with config env and uses the normal provider p
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('single-item requests respect concurrency, drain after failure, and report completions', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'fluentic-parallel-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(path.join(directory, 'src'));
+  await writeFile(
+    path.join(directory, 'src/messages.ts'),
+    "import { t } from '@fluentic/i18n'; t.text('One'); t.text('Two'); t.text('Three'); t.text('Four');",
+  );
+
+  let calls = 0;
+  let active = 0;
+  let peak = 0;
+  let shouldFail = true;
+  const config = {
+    root: directory,
+    output: path.join(directory, 'data'),
+    languages: { source: 'en', targets: ['de'] },
+    files: { includes: ['src/*.ts'] },
+    translator: filterTranslator(
+      defineTranslator({
+        batch: false,
+        concurrency: 2,
+        async translate({ items }) {
+          assert.equal(items.length, 1);
+          const call = ++calls;
+          peak = Math.max(peak, ++active);
+          await new Promise((resolve) => setTimeout(resolve, call === 1 ? 20 : 1));
+          active--;
+          if (shouldFail && call === 2) throw new Error('provider failed');
+          return items.map(({ id, source }) => ({ id, translation: source }));
+        },
+      }),
+      {},
+    ),
+  };
+  await extract(config);
+  await assert.rejects(translateAuto(config), /provider failed/);
+  assert.equal(calls, 2);
+  assert.equal(active, 0);
+  calls = 0;
+  shouldFail = false;
+  const events = [];
+  await translateAuto(config, (event) => events.push(event));
+  assert.equal(calls, 3);
+  assert.equal(peak, 2);
+  assert.deepEqual(events.filter((event) => event.type === 'translation:progress').at(-1), {
+    type: 'translation:progress',
+    languageId: 'de',
+    completed: 3,
+    saved: 3,
+    active: 0,
+    total: 3,
+  });
+  assert.equal(events.at(-1).details.Translated, '3');
+  for (const concurrency of [0, -1, 1.5, Infinity]) {
+    assert.throws(() => defineTranslator({ translate: () => [], concurrency }), /concurrency/);
+  }
+});
+
+test('checkpoints whole messages while a request is pending and retries unfinished tagged messages', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'fluentic-checkpoint-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const catalogs = path.join(directory, 'translations');
+  await mkdir(catalogs);
+  // At 101 missing messages the count threshold is two. One complete message exercises the timer.
+  const messages = ['One', 'Hello <b>world</b>', ...Array.from({ length: 99 }, (_, i) => String(i))];
+  await writeFile(
+    path.join(catalogs, 'meta.jsonl'),
+    messages.map((text) => JSON.stringify([text, { notes: [] }])).join('\n'),
+  );
+  const config = {
+    root: directory,
+    output: directory,
+    languages: { source: 'en', targets: ['de'] },
+    translator: defineTranslator({
+      batch: false,
+      async translate({ items: [item] }) {
+        if (item.chunkIndex === 1) {
+          await new Promise((resolve) => setTimeout(resolve, 5500));
+          throw new Error('interrupted');
+        }
+        return [{ id: item.id, translation: item.source.toUpperCase() }];
+      },
+    }),
+  };
+  const events = [];
+  await assert.rejects(translateAuto(config, (event) => events.push(event)), /interrupted/);
+  assert.ok(
+    events.some((e) => e.type === 'translation:progress' && e.total === 101 && e.saved === 1 && e.active === 1),
+  );
+  const file = path.join(catalogs, 'de', 'auto.jsonl');
+  assert.deepEqual(JSON.parse((await readFile(file, 'utf8')).trim()), ['One', 'ONE']);
+  const requests = [];
+  await translateAuto({
+    ...config,
+    translator: ({ items }) => {
+      requests.push(...items);
+      return items.map((item) => ({ id: item.id, translation: item.source.toUpperCase() }));
+    },
+  });
+  assert.equal(requests.some((item) => item.source === 'One'), false);
+  const rows = (await readFile(file, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(rows.length, 101);
+  assert.deepEqual(rows.find(([source]) => source === 'Hello <b>world</b>'), [
+    'Hello <b>world</b>',
+    'HELLO <b>WORLD</b>',
+  ]);
+});
+
+test('fast single-item requests share catalog writes and persist the final remainder', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'fluentic-fast-checkpoint-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const catalogs = path.join(directory, 'translations');
+  await mkdir(catalogs);
+  const messages = Array.from({ length: 24 }, (_, i) => [String(i), { notes: [] }]);
+  await writeFile(path.join(catalogs, 'meta.jsonl'), messages.map((row) => JSON.stringify(row)).join('\n'));
+  const saves = new Set();
+  await translateAuto({
+    root: directory,
+    output: directory,
+    languages: { source: 'en', targets: ['de'] },
+    translator: defineTranslator({
+      batch: false,
+      translate: ({ items }) => items.map(({ id, source }) => ({ id, translation: source })),
+    }),
+  }, (event) => {
+    if (event.type === 'translation:progress' && event.saved) saves.add(event.saved);
+  });
+  assert.deepEqual([...saves], [10, 20, 24]);
+  assert.equal((await readFile(path.join(catalogs, 'de', 'auto.jsonl'), 'utf8')).trim().split('\n').length, 24);
 });

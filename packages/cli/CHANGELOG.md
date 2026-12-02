@@ -1,5 +1,11 @@
 # @fluentic/i18n-cli
 
+## 0.1.0-beta.7
+
+### Patch Changes
+
+- Show translated and saved message counts, elapsed time, and active requests during translation. Add opt-in request concurrency with a `--concurrency` override for `translate` and `update` and checkpoint complete messages so interrupted runs can resume.
+
 ## 0.1.0-beta.6
 
 ### Minor Changes

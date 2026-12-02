@@ -21,6 +21,11 @@ export function validateTranslators(configured: Translator | Translator[] | unde
       provider.batch !== undefined && provider.batch !== false &&
       (!Number.isInteger(provider.batch) || provider.batch < 1)
     ) fail(`${field}.batch`, 'must be a positive integer or false');
+    if (
+      provider.concurrency !== undefined && (!Number.isSafeInteger(provider.concurrency) || provider.concurrency < 1)
+    ) {
+      fail(`${field}.concurrency`, 'must be a positive integer');
+    }
     if (provider.tag !== undefined && typeof provider.tag !== 'boolean') fail(`${field}.tag`, 'must be a boolean');
   }
 }

@@ -143,6 +143,7 @@ For each target language, the CLI calls the translator with messages that have n
 `defineTranslator` accepts three provider capability options:
 
 - `support`: whether the provider accepts a language pair. It defaults to accepting every pair.
+- `concurrency`: maximum simultaneous provider calls for one target language. Defaults to `1`. For example, `batch: false, concurrency: 4` sends one item per call with up to four calls in flight. Progress counts complete source messages. A tagged message counts once all its text chunks are translated. The CLI checkpoints the automatic catalog at about 1% of the missing messages, rounded up. It groups fast responses within 250 ms, flushes immediately when 10 messages are ready, and saves smaller pending groups after five seconds. It also flushes completed messages at language completion or on a provider error. Rerun the command to resume from the last checkpoint.
 - `batch`: maximum number of items per call. It defaults to `50`. Set it to `false` to call the provider once per item.
 - `tag`: whether the provider accepts Fluentic's inline tags such as `<link>…</link>`. It defaults to `false`.
 
@@ -156,6 +157,6 @@ Both adapters use batches of 50. Google defaults to the v2 endpoint and `GOOGLE_
 
 The CLI reports the failing language pair and readable guidance for missing credentials, invalid endpoints, authentication failures, rate limits, and service outages. Use `--debug` when you need technical error details.
 
-Split large batches, retry rate limits, and control concurrency inside your callback. The CLI doesn't supply those policies. A thrown error fails the command; the optional result `error` field doesn't trigger a retry or reporting by itself.
+Choose a concurrency limit that fits your provider quota. Handle rate-limit retries inside your callback. A thrown error fails the command; the optional result `error` field doesn't trigger a retry or reporting by itself.
 
 If a translation needs another attempt, clear its automatic value and ensure no manual override exists, then run `update`. Changing the source text creates a new message identity that is included in the next extraction.

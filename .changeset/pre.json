@@ -18,6 +18,7 @@
     "cli-friendly-reporting",
     "cli-lint",
     "cli-polished-output",
+    "cli-translation-progress",
     "compiler-package-filters",
     "descriptor-parameter-completions",
     "environment-translator",

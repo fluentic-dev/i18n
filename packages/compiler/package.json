@@ -1,6 +1,6 @@
 {
   "name": "@fluentic/i18n-compiler",
-  "version": "0.1.0-beta.6",
+  "version": "0.1.0-beta.7",
   "description": "Build-time compiler and bundler integrations for Fluentic i18n.",
   "license": "MIT",
   "repository": {

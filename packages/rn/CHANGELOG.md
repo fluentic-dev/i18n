@@ -1,5 +1,11 @@
 # @fluentic/i18n-rn
 
+## 0.1.0-beta.7
+
+### Patch Changes
+
+- @fluentic/i18n@0.1.0-beta.7
+
 ## 0.1.0-beta.6
 
 ### Patch Changes

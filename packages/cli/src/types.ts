@@ -25,12 +25,14 @@ export type TranslatorOptions = {
   support?: TranslatorSupportFn;
   batch?: number | false;
   tag?: boolean;
+  concurrency?: number;
 };
 export type DefinedTranslator = Readonly<{
   translate: TranslateFn;
   support?: TranslatorSupportFn;
   batch: number | false;
   tag: boolean;
+  concurrency?: number;
 }>;
 export type Translator = TranslateFn | DefinedTranslator;
 export type ConverterInput = {

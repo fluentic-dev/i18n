@@ -5,6 +5,14 @@ export type RunEvent =
   | { type: 'phase:start'; phase: string; separateBody?: boolean; }
   | { type: 'phase:end'; phase: string; summary?: string; details?: Record<string, string>; separateDetails?: boolean; }
   | { type: 'file:processed'; file: string; }
+  | {
+    type: 'translation:progress';
+    languageId: string;
+    completed: number;
+    saved: number;
+    active: number;
+    total: number;
+  }
   | { type: 'message:translated'; id: string; languageId: string; }
   | { type: 'info'; message: string; details?: Record<string, string>; block?: string; }
   | { type: 'warning'; message: string; details?: string[]; }
