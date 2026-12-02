@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { displayPath } from './display-path';
 import { contextualError } from './errors';
-import type { Converter, JsonValue, Translator } from './types';
+import type { Converter, JsonValue, TranslationRequest, Translator } from './types';
+import { validateTranslators } from './validate-translators';
 
 export type { MessageMatchRule, ParameterCheck, ParameterChecks, ParameterSkipRule } from '@fluentic/i18n-compiler';
 
@@ -41,6 +42,8 @@ export type I18nConfig = {
   languages: { source: string; targets: string[]; };
   /** Ordered translation providers. The first provider supporting a language pair is used. */
   translator?: Translator | Translator[];
+  /** Resolve providers once per automatic translation run. Takes precedence over translator. */
+  getTranslator?: (context: Pick<TranslationRequest, 'env'>) => I18nConfig['translator'];
   /** Named exchange converters. A matching name replaces the built-in converter entirely. */
   convert?: Converter[];
   hashes?: boolean;
@@ -260,24 +263,10 @@ export function validateConfig(config: I18nConfig): void {
       fail('catalogFormat', 'must contain jsonl, json, cjs, or mjs');
     }
   }
-  if (config.translator !== undefined) {
-    const providers = Array.isArray(config.translator) ? config.translator : [config.translator];
-    for (const [index, provider] of providers.entries()) {
-      if (typeof provider === 'function') continue;
-      const field = `translator[${index}]`;
-      if (!object(provider) || typeof provider.translate !== 'function') {
-        fail(field, 'must be a callback or a translator with a translate function');
-      }
-      if (provider.support !== undefined && typeof provider.support !== 'function') {
-        fail(`${field}.support`, 'must be a function');
-      }
-      if (
-        provider.batch !== undefined && provider.batch !== false &&
-        (!Number.isInteger(provider.batch) || provider.batch < 1)
-      ) fail(`${field}.batch`, 'must be a positive integer or false');
-      if (provider.tag !== undefined && typeof provider.tag !== 'boolean') fail(`${field}.tag`, 'must be a boolean');
-    }
+  if (config.getTranslator !== undefined && typeof config.getTranslator !== 'function') {
+    fail('getTranslator', 'must be a function');
   }
+  validateTranslators(config.translator, 'translator');
   if (config.convert !== undefined) {
     if (!Array.isArray(config.convert)) fail('convert', 'must be an array of named converters');
     const names = new Set<string>();

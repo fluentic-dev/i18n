@@ -2,6 +2,10 @@
 
 ## 0.1.0-beta.6
 
+### Minor Changes
+
+- Choose providers once per automatic translation run with `getTranslator({ env })`. Export `applyTranslator(translator, request)` to invoke a callback or a provider object.
+
 ### Patch Changes
 
 - Updated dependencies

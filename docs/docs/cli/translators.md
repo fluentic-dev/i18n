@@ -23,7 +23,28 @@ export default defineConfig({
 
 In this example DeepL handles its supported pairs and Google is the fallback. Provider order is significant.
 
-Automatic translation is optional. Omit `translator` to use only manual translations; see the [manual workflow](./overview#3-understand-the-translation-files).
+Automatic translation is optional. Omit both provider options to use the [manual workflow](./overview#3-understand-the-translation-files).
+
+To choose providers from your environment, use `getTranslator({ env })`. The CLI calls it once per automatic translation run. Its return value takes precedence over `translator` and can be a callback, a provider object, or an ordered array of either. Return `undefined` or `[]` to skip automatic translation.
+
+```ts
+import { defineConfig } from '@fluentic/i18n-cli';
+import { createDeepLTranslator } from '@fluentic/i18n-cli/translators';
+import { createGoogleKeylessUnofficialTranslator } from './google-keyless-translator';
+
+export default defineConfig({
+  languages: { source: 'en', targets: ['fr', 'vi'] },
+  getTranslator({ env }) {
+    return env('USE_GOOGLE_KEYLESS') === 'true'
+      ? createGoogleKeylessUnofficialTranslator()
+      : createDeepLTranslator();
+  },
+});
+```
+
+Here the keyless provider lives in your app. Set `USE_GOOGLE_KEYLESS` to `true` or `false` in your environment or env file. The `env` helper throws for a missing variable.
+
+For a custom translation callback that already has a request, import `applyTranslator` from `@fluentic/i18n-cli` and return `applyTranslator(provider, request)`. It calls the provider function or its `.translate(request)` method directly. Returning the provider from `getTranslator` lets the CLI handle its support checks, batching, and tags.
 
 ## Filter a translator's languages
 

@@ -28,10 +28,10 @@
       "action": "publish",
       "version": "0.1.0-beta.6",
       "previousVersion": "0.1.0-beta.5",
-      "checksum": "c0259b820e8fb0d249d4a5037bfc44ad8a683b03c791373223f9d38c2871a104",
+      "checksum": "0298ab60bfe23edbaa110ba82e5d2403b62cdee5f8e611541a4bb40b71f3a863",
       "tarball": "fluentic-i18n-cli-0.1.0-beta.6.tgz",
-      "sha256": "2db26c7d58212fbdc37208c6b942af8ce42957940b6e48a8a51dfab636b0dc39",
-      "integrity": "sha512-5Y6EI9wpInLeSM11nR90TvCTpOwD6xYt0gfFMiDfZsVCTGCRD+yx64A4nKlnA9DVqTmdoHurnzCReSo7mwMAlw=="
+      "sha256": "5319f5e33d72842fcc455475d26d94e2f53b5970be8a7963cd847275339ec5fa",
+      "integrity": "sha512-b+8hq+EWsy0pSq6nKiWsYTzq7VGp0LbcPAVJArvk6MGod/c3Ow0Gv+wFZH2izGLViw/V5dxOQtMD+bdbHXHRyw=="
     },
     {
       "name": "@fluentic/i18n-nextjs",

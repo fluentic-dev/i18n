@@ -1,4 +1,9 @@
-import type { DefinedTranslator, Translator, TranslatorOptions } from './types';
+import type { DefinedTranslator, TranslationRequest, Translator, TranslatorOptions } from './types';
+
+/** Invoke a translator with an already prepared request. */
+export function applyTranslator(translator: Translator, request: TranslationRequest) {
+  return typeof translator === 'function' ? translator(request) : translator.translate(request);
+}
 
 export function defineTranslator(options: TranslatorOptions): DefinedTranslator {
   const batch = options.batch === false ? false : options.batch ?? 50;

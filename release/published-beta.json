@@ -3,24 +3,24 @@
   "tag": "beta",
   "packages": {
     "@fluentic/i18n": {
-      "version": "0.1.0-beta.2",
-      "checksum": "f5abd5b2c673b260a51dec05114191e7f236344c58e7dd031ba04d85716faa39",
-      "integrity": "sha512-xLtitrEPhvKDQkWK4x1kxP9680vbC70xVy13XKqOtEO7AaRr4g17G5P44m8mY+PjfKbnnEaPrwPAUy6fbos2mQ=="
+      "version": "0.1.0-beta.6",
+      "checksum": "d5fe60432468188944e87202479a9a6998ba1cd812adf4b54e51aaa160ca5a13",
+      "integrity": "sha512-ls8uhHipo8TO5fIUZLCRmmg02BkVHC8DnCiOQOsO6KZzIth/ONjNncj5R8GUO1pRSu0LmoVWsZkX3XiEa2+2lg=="
     },
     "@fluentic/i18n-compiler": {
-      "version": "0.1.0-beta.4",
-      "checksum": "010bf505ec7d5a45d53ffb3e89d62658ef65bd53959cfd56f670b406633cd7da",
-      "integrity": "sha512-xUPrPPHpPrW1Ox4KzS3Iss+ul0PhnZPLvBRE+Gbd5Af9ljmV3bJf0vUj7WnYalbQwgtim6/eAl2xkrecgxQaQA=="
+      "version": "0.1.0-beta.6",
+      "checksum": "848fb8922f2ccef744694cd37be525f53fb6dc1f19a8237b36ae06b117563719",
+      "integrity": "sha512-adD8VkSh/kcQbUNqlwNRgpw/ZFAxSL3k2p93uV5LLXP8+UETOx42qsmvfhM9vKAqeo0uwmWSQEjJo5HtERXK4g=="
     },
     "@fluentic/i18n-cli": {
-      "version": "0.1.0-beta.4",
-      "checksum": "5b9a63558efffd6d30e91bc2580c305740934750574119aaa2482383fe981630",
-      "integrity": "sha512-3QDstLW7vnbFX+a6dsYDwJVpXK7zXWQu6RsOlkPdQqMb66F2O2dAD2UIQEoLMeUV5IXiLQIaVpDdMc+Eo1Y8IQ=="
+      "version": "0.1.0-beta.6",
+      "checksum": "0298ab60bfe23edbaa110ba82e5d2403b62cdee5f8e611541a4bb40b71f3a863",
+      "integrity": "sha512-b+8hq+EWsy0pSq6nKiWsYTzq7VGp0LbcPAVJArvk6MGod/c3Ow0Gv+wFZH2izGLViw/V5dxOQtMD+bdbHXHRyw=="
     },
     "@fluentic/i18n-nextjs": {
-      "version": "0.1.0-beta.2",
-      "checksum": "bd3e5c3ed56650f40b2515479e59850c8969629b4d2e28a9d4846b055fb226dd",
-      "integrity": "sha512-DHQfxhBN0aGj3EmqsncKJk3ZepgV9gxOTVAEVKuKZlcMGAUWLxmI8uKsNgR1EvMFqxScdjlmVQdojLuTLVhlfw=="
+      "version": "0.1.0-beta.6",
+      "checksum": "5aa95e8f71d5c952fc2694195154a7cb6926c45393adc7aa2536462b12d43b68",
+      "integrity": "sha512-ye/EZK7+ALSklbxtyxcNKdsXagsWD+6CH/NB6pU820w0nE8AwnUVT72Xj+Zk2SI0D977KgBL8RV8F/ixw8KI3g=="
     },
     "@fluentic/i18n-rn": {
       "version": "0.1.0-beta.2",

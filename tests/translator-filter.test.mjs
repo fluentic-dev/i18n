@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { defineTranslator, extract, filterTranslator, translateAuto } from '../packages/cli/dist/index.mjs';
+import {
+  applyTranslator,
+  defineTranslator,
+  extract,
+  filterTranslator,
+  registerConfigEnv,
+  translateAuto,
+} from '../packages/cli/dist/index.mjs';
 
 import { createDeepLTranslator, createGoogleTranslator } from '../packages/cli/dist/translators.mjs';
 
@@ -116,6 +123,57 @@ test('filtered translators fall through in CLI order and report targets accepted
     await translateAuto(config, (event) => events.push(event));
     assert.deepEqual(selected, ['first:fr', 'first:de', 'fallback:ja']);
     assert.ok(events.some((event) => event.type === 'warning' && event.message.includes('en -> vi')));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('applyTranslator forwards the request to callbacks and defined translators', async () => {
+  const input = request('vi');
+  const result = [{ id: 'welcome', translation: 'Xin chào' }];
+  const callback = (args) => {
+    assert.equal(args, input);
+    return result;
+  };
+  assert.equal(applyTranslator(callback, input), result);
+  assert.equal(await applyTranslator(defineTranslator({ translate: async (args) => callback(args) }), input), result);
+});
+
+test('getTranslator resolves once with config env and uses the normal provider pipeline', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'fluentic-translator-factory-'));
+  try {
+    await mkdir(path.join(directory, 'src'));
+    await writeFile(path.join(directory, 'src/messages.ts'), "import { t } from '@fluentic/i18n'; t.text('Hello');");
+    let runs = 0;
+    const seen = [];
+    const config = {
+      root: directory,
+      output: path.join(directory, 'data'),
+      languages: { source: 'en', targets: ['fr', 'vi'] },
+      files: { includes: ['src/*.ts'] },
+      translator: () => assert.fail('direct provider should be ignored'),
+      getTranslator({ env }) {
+        runs++;
+        assert.equal(env('TEST_PROVIDER'), 'custom');
+        const translate = ({ targetLanguageId, items }) => {
+          seen.push(targetLanguageId);
+          return items.map(({ id }) => ({ id, translation: targetLanguageId }));
+        };
+        return [filterTranslator(translate, { allow: ['fr'] }), translate];
+      },
+    };
+    registerConfigEnv(config, (key) => key === 'TEST_PROVIDER' ? 'custom' : '');
+    await extract(config);
+    assert.equal(runs, 0);
+    await translateAuto(config);
+    assert.equal(runs, 1);
+    assert.deepEqual(seen, ['fr', 'vi']);
+    for (const value of [undefined, []]) {
+      const events = [];
+      await translateAuto({ ...config, getTranslator: () => value }, (event) => events.push(event));
+      assert.match(events.at(-1).summary, /no translator configured/);
+    }
+    await assert.rejects(translateAuto({ ...config, getTranslator: () => [{}] }), /getTranslator\(\)\[0\]/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -18,6 +18,7 @@ import type {
   TranslationRecord,
   Translator,
 } from './types';
+import { validateTranslators } from './validate-translators';
 
 export async function extract(config: I18nConfig, report?: Reporter): Promise<MessageRecord[]> {
   const prepared = (await import('./config')).prepareConfig(config);
@@ -187,14 +188,17 @@ export async function translateAuto(config: I18nConfig, report?: Reporter): Prom
 async function translate(config: I18nConfig, report: Reporter | undefined, suggestMerge: boolean): Promise<void> {
   const prepared = (await import('./config')).prepareConfig(config);
   report?.({ type: 'phase:start', phase: 'translate' });
-  if (!config.translator || (Array.isArray(config.translator) && !config.translator.length)) {
+  const env = getConfigEnv(config);
+  const configured = config.getTranslator ? config.getTranslator({ env }) : config.translator;
+  if (config.getTranslator) validateTranslators(configured, 'getTranslator()');
+  if (!configured || (Array.isArray(configured) && !configured.length)) {
     report?.({
       type: 'phase:end',
       phase: 'translate',
       summary: 'Skipped; no translator configured.',
       details: {
         Status: 'Skipped; no translator configured',
-        Next: 'Set translator in your config, or continue with manual translations',
+        Next: 'Set translator or getTranslator in your config, or continue with manual translations',
       },
     });
     return;
@@ -221,11 +225,11 @@ async function translate(config: I18nConfig, report: Reporter | undefined, sugge
       sourceLanguageId: prepared.languages.source,
       targetLanguageId: languageId,
       items,
-      env: getConfigEnv(config),
+      env,
     };
     let translator: DefinedTranslator | null;
     try {
-      translator = await selectTranslator(config.translator, request);
+      translator = await selectTranslator(configured, request);
     } catch (error) {
       throw contextualError(`Translator support check failed for ${prepared.languages.source} -> ${languageId}`, error);
     }

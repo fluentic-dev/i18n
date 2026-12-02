@@ -20,6 +20,7 @@
     "cli-polished-output",
     "compiler-package-filters",
     "descriptor-parameter-completions",
+    "environment-translator",
     "filter-translator",
     "first-public-beta",
     "handoff",
