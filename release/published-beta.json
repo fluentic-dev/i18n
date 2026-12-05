@@ -3,34 +3,34 @@
   "tag": "beta",
   "packages": {
     "@fluentic/i18n": {
-      "version": "0.1.0-beta.6",
-      "checksum": "d5fe60432468188944e87202479a9a6998ba1cd812adf4b54e51aaa160ca5a13",
-      "integrity": "sha512-ls8uhHipo8TO5fIUZLCRmmg02BkVHC8DnCiOQOsO6KZzIth/ONjNncj5R8GUO1pRSu0LmoVWsZkX3XiEa2+2lg=="
+      "version": "0.1.0-beta.8",
+      "checksum": "8da152b001723ff11ffb98d87776f229c5265f8bfc903b8a85bdcac6456835a6",
+      "integrity": "sha512-L/cPPk1o0gx9OvDP8jS7sqjCGnKCiw+d7CkpJhEbUel8BCQx1IOYpoNAZgNOgk2xXKDCCWLh1AvDPsNCsfRbPA=="
     },
     "@fluentic/i18n-compiler": {
-      "version": "0.1.0-beta.6",
-      "checksum": "848fb8922f2ccef744694cd37be525f53fb6dc1f19a8237b36ae06b117563719",
-      "integrity": "sha512-adD8VkSh/kcQbUNqlwNRgpw/ZFAxSL3k2p93uV5LLXP8+UETOx42qsmvfhM9vKAqeo0uwmWSQEjJo5HtERXK4g=="
+      "version": "0.1.0-beta.8",
+      "checksum": "be586b0806da6075ec4f171cfb61a1af0a5ff0bb7c7ab51c10a5a98393e72e62",
+      "integrity": "sha512-WjaKffkqT+BpTXuOzXMevi72scAJWnu0P94GYHoBM8RmDo4vTR/vtzHC01Y2TYGBv8T3fmGNTRApV7ph0a1LZw=="
     },
     "@fluentic/i18n-cli": {
-      "version": "0.1.0-beta.6",
-      "checksum": "0298ab60bfe23edbaa110ba82e5d2403b62cdee5f8e611541a4bb40b71f3a863",
-      "integrity": "sha512-b+8hq+EWsy0pSq6nKiWsYTzq7VGp0LbcPAVJArvk6MGod/c3Ow0Gv+wFZH2izGLViw/V5dxOQtMD+bdbHXHRyw=="
+      "version": "0.1.0-beta.8",
+      "checksum": "9f235a6cd1b3506194b0f4280fc65c91171d87340e18b376efa9b71de6c66bb3",
+      "integrity": "sha512-kfJux1waLbFI5fbRzGZA0gP+bkerGtcIKjoSoPjTV2O2x7T7gsdWoKQFQ9ikegZVY3q60e+nhqJtfi9kvroNYg=="
     },
     "@fluentic/i18n-nextjs": {
-      "version": "0.1.0-beta.6",
+      "version": "0.1.0-beta.8",
       "checksum": "5aa95e8f71d5c952fc2694195154a7cb6926c45393adc7aa2536462b12d43b68",
-      "integrity": "sha512-ye/EZK7+ALSklbxtyxcNKdsXagsWD+6CH/NB6pU820w0nE8AwnUVT72Xj+Zk2SI0D977KgBL8RV8F/ixw8KI3g=="
+      "integrity": "sha512-CipOUPj4l3lVsn2IX7AREYwm9AMdCrOSLr8oiTOIxIhzJQB51SVoz7UQzOG1mNrvaY2h9q3hJbLaKqCSNXsGvQ=="
     },
     "@fluentic/i18n-rn": {
-      "version": "0.1.0-beta.2",
+      "version": "0.1.0-beta.8",
       "checksum": "52c0d14f33ec19d2eaaefc675ec5fea605ae535fa0d385d8d99e78c5dc05eeed",
-      "integrity": "sha512-h4GPHbFpmNqdqEGmsbjzbkLdrHyU5Pff69XP8GEoxZldvAf3J6Fm+gQztPaB3ldDphEltzKVESBKVYD5C2IRfA=="
+      "integrity": "sha512-oRomWApbBuAz5tu+7kSBvsDLgtsWhlM81jtzd91U/BHsWHbOH3wwPlW19GFHN713X3+8snjOQoKXLpyS8IxCpA=="
     },
     "@fluentic/i18n-web": {
-      "version": "0.1.0-beta.2",
+      "version": "0.1.0-beta.8",
       "checksum": "c3eaf1a71d7fdd64637f449be1003f65e1536cef55c69e1eb6c31c74812a7139",
-      "integrity": "sha512-Hvq+B6PtG/HOKKlg0MLS+54hBrv3CUvwdfP5Te0BcqPkaAqMoX6X9WT0+rWG+jmFIl3LZ5Xh/iipyKhLVBiLOw=="
+      "integrity": "sha512-Pe3jF44/v5WHPrPtB6EWQhDIQlf0vmLFJd9GCNnSvK/8gXdNEGjrLeN/WYx/9HTOh49/sUQEgFhbMyW1DVmhFg=="
     }
   }
 }
