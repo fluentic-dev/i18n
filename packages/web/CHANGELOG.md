@@ -2,10 +2,7 @@
 
 ## 0.1.0-beta.8
 
-### Patch Changes
-
-- Updated dependencies
-  - @fluentic/i18n@0.1.0-beta.8
+Released alongside the core runtime at `0.1.0-beta.8`.
 
 ## 0.1.0-beta.7
 

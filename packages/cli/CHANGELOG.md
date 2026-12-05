@@ -4,18 +4,14 @@
 
 ### Minor Changes
 
-- Add `force: true` to `filterTranslator` to skip the wrapped provider’s support check for targets that pass the allow and deny rules.
+- Add `force: true` to `filterTranslator` to bypass a provider’s support check after the target passes its allow and deny rules.
 
 ### Patch Changes
 
-- Call a scoped translator with a same-file static string to append a child context. Extract, lint, and compile messages through these chains and resolve static string concatenations and interpolations.
-- Report single-placeholder messages and unextractable dynamic message strings in lint and extraction, including cached extraction runs. Add `hint` as an alias for `lint`.
-- Refresh DeepL text translation languages, including Croatian and Irish, and check Google Cloud Translation Basic language support when selecting a provider.
-
-  Allow extra source and target language IDs per provider and opt in to bundled DeepL beta languages.
-
-- Updated dependencies
-  - @fluentic/i18n-compiler@0.1.0-beta.8
+- Add `hint` as an alias for `lint`. Both lint and extraction report single-placeholder messages and recognizable dynamic strings that cannot be extracted. Cached extraction runs replay those warnings.
+- Follow same-file static strings and callable child contexts when extracting or checking messages.
+- Refresh DeepL and Google Cloud Translation Basic language support. Both providers accept `extraSupportedLanguages`. DeepL also accepts `enableBetaLanguages` for beta entries in the bundled snapshot.
+- Update the compiler dependency to `0.1.0-beta.8`.
 
 ## 0.1.0-beta.7
 

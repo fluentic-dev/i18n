@@ -11,8 +11,8 @@
       "previousVersion": "0.1.0-beta.6",
       "checksum": "8da152b001723ff11ffb98d87776f229c5265f8bfc903b8a85bdcac6456835a6",
       "tarball": "fluentic-i18n-0.1.0-beta.8.tgz",
-      "sha256": "436a2e917c094a3faa10ecdc8ecbb24c706dbb83009e46c39380f808d3cd9ce2",
-      "integrity": "sha512-sAg93AEGTbxzMqyyiwPidNtDnkHtPvhTQ7N51W3zBX7FbnzB5A/yW5ukkrtKnPWyLvk1kfr69mHRZN3cCXJFtg=="
+      "sha256": "b04c74d600bf577e6dd4f20c0c28a851dab54710f2370cd47cc27dbb3ac42f67",
+      "integrity": "sha512-L/cPPk1o0gx9OvDP8jS7sqjCGnKCiw+d7CkpJhEbUel8BCQx1IOYpoNAZgNOgk2xXKDCCWLh1AvDPsNCsfRbPA=="
     },
     {
       "name": "@fluentic/i18n-compiler",
@@ -21,8 +21,8 @@
       "previousVersion": "0.1.0-beta.6",
       "checksum": "be586b0806da6075ec4f171cfb61a1af0a5ff0bb7c7ab51c10a5a98393e72e62",
       "tarball": "fluentic-i18n-compiler-0.1.0-beta.8.tgz",
-      "sha256": "25f435aa71bac27c010b8658618d12a633a65fee9de5e66acea4fd1adee6191e",
-      "integrity": "sha512-AvdKoOoE2AomtEgtBMBn1LVQkHAfM4GMNnUtstc8KOfJRfkVS8iRWXRnFXCu5BHWu2KWtqU8nIKSE0WoI4IvFQ=="
+      "sha256": "fc6d69e2779393edc73cdff59d8390b80ce431daf256c103b1eb91aaf37394db",
+      "integrity": "sha512-WjaKffkqT+BpTXuOzXMevi72scAJWnu0P94GYHoBM8RmDo4vTR/vtzHC01Y2TYGBv8T3fmGNTRApV7ph0a1LZw=="
     },
     {
       "name": "@fluentic/i18n-cli",
@@ -31,8 +31,8 @@
       "previousVersion": "0.1.0-beta.6",
       "checksum": "9f235a6cd1b3506194b0f4280fc65c91171d87340e18b376efa9b71de6c66bb3",
       "tarball": "fluentic-i18n-cli-0.1.0-beta.8.tgz",
-      "sha256": "693fa155e9fb29ab9e6bf21262e3a278b7228595bd2c2d5b15dda63bff7d5bca",
-      "integrity": "sha512-+cDcoKVEuP/s5CTwuNLKWHTG0vpf2yzfjZQ/HYk/VF1ka75od4VG9dK09SQufcLr+t/MOT2OsQ20lZX25zAtUA=="
+      "sha256": "798cc89b2964e389a3f3d6d504ecd9924637e8f4a4841482ae62f791b7c30f5b",
+      "integrity": "sha512-kfJux1waLbFI5fbRzGZA0gP+bkerGtcIKjoSoPjTV2O2x7T7gsdWoKQFQ9ikegZVY3q60e+nhqJtfi9kvroNYg=="
     },
     {
       "name": "@fluentic/i18n-nextjs",
@@ -41,8 +41,8 @@
       "previousVersion": "0.1.0-beta.6",
       "checksum": "5aa95e8f71d5c952fc2694195154a7cb6926c45393adc7aa2536462b12d43b68",
       "tarball": "fluentic-i18n-nextjs-0.1.0-beta.8.tgz",
-      "sha256": "eadc4b33503d7674b8fca4c1c9798a3a096e9b17a646b3c3ea224f65470f7daf",
-      "integrity": "sha512-XlbQ6aPv652Z5oFRQcEjvRTD1Ig+Brqqva3NzrjoSbs+8w6FkWwjUDzwBtEixT5F1tsG0qeXcpdE0uCVmZaodg=="
+      "sha256": "b0dc85fac12310c228c3ee7f51701ea7e4a44e88ec6c96e9d6b1bca5222ec025",
+      "integrity": "sha512-CipOUPj4l3lVsn2IX7AREYwm9AMdCrOSLr8oiTOIxIhzJQB51SVoz7UQzOG1mNrvaY2h9q3hJbLaKqCSNXsGvQ=="
     },
     {
       "name": "@fluentic/i18n-rn",
@@ -51,8 +51,8 @@
       "previousVersion": "0.1.0-beta.2",
       "checksum": "52c0d14f33ec19d2eaaefc675ec5fea605ae535fa0d385d8d99e78c5dc05eeed",
       "tarball": "fluentic-i18n-rn-0.1.0-beta.8.tgz",
-      "sha256": "8b128790af37b5186979a0174ee16d08c2fd7a1d48677a7b9679d0bedde8b3a6",
-      "integrity": "sha512-LBO7+uRP1kn+E6Mz+rm59Lk4vnQk/dB07Qzf+LFY6CmHmn2roMAtwgDPEfienEaFuqIyuUwx+I12lJwczzpYyw=="
+      "sha256": "ffbc162f7e1564b690b58e631d5cfc650cbbc336ce1292712051416b96c63636",
+      "integrity": "sha512-oRomWApbBuAz5tu+7kSBvsDLgtsWhlM81jtzd91U/BHsWHbOH3wwPlW19GFHN713X3+8snjOQoKXLpyS8IxCpA=="
     },
     {
       "name": "@fluentic/i18n-web",
@@ -61,8 +61,8 @@
       "previousVersion": "0.1.0-beta.2",
       "checksum": "c3eaf1a71d7fdd64637f449be1003f65e1536cef55c69e1eb6c31c74812a7139",
       "tarball": "fluentic-i18n-web-0.1.0-beta.8.tgz",
-      "sha256": "d96c937f4b4ebe2a8b012f6cf3a4260bd5f5f4d4543d1baf6b6a7b84ae0ba35e",
-      "integrity": "sha512-5Jq2T7an/o1v+deZ0w5/XTQuQJ2nrAdygh53iUYPTNLAaKXG0rEricB2eydUYrkUkOFfSSkj683GDHxnFUBAkQ=="
+      "sha256": "3188929ec6fd57c0db6f402375c6fc6e467ee9e024ec3d31aa1d8d9dc93db4a2",
+      "integrity": "sha512-Pe3jF44/v5WHPrPtB6EWQhDIQlf0vmLFJd9GCNnSvK/8gXdNEGjrLeN/WYx/9HTOh49/sUQEgFhbMyW1DVmhFg=="
     }
   ]
 }

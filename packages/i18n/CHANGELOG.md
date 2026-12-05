@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- Call a scoped translator with a same-file static string to append a child context. Extract, lint, and compile messages through these chains and resolve static string concatenations and interpolations.
+- Call a scoped translator with a child name to append a context segment. For example, `t.context('settings')('profile').msg('Save')` creates a message in `settings.profile`.
 
 ## 0.1.0-beta.7
 
