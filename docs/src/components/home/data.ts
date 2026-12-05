@@ -240,6 +240,12 @@ export const steps = [
     to: '/docs/cli/overview',
   },
   {
+    title: 'Check with lint',
+    text: 'Catch ICU errors, missing params, schema issues, and catalog drift before shipping.',
+    detail: '`pnpm i18n lint`',
+    to: '/docs/cli/lint',
+  },
+  {
     title: 'Translate messages',
     text: 'Use Google Translate, DeepL, another provider, or your own manual translations.',
     detail: 'Automatic or manual',

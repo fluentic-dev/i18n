@@ -153,7 +153,7 @@ For each target language, the CLI calls the translator with messages that have n
 
 ## Batching and tags
 
-`defineTranslator` accepts three provider capability options:
+`defineTranslator` accepts four provider capability options:
 
 - `support`: whether the provider accepts a language pair. It defaults to accepting every pair.
 - `concurrency`: maximum simultaneous provider calls for one target language. Defaults to `1`. For example, `batch: false, concurrency: 4` sends one item per call with up to four calls in flight. Progress counts complete source messages. A tagged message counts once all its text chunks are translated. The CLI checkpoints the automatic catalog at about 1% of the missing messages, rounded up. It groups fast responses within 250 ms, flushes immediately when 10 messages are ready, and saves smaller pending groups after five seconds. It also flushes completed messages at language completion or on a provider error. Rerun the command to resume from the last checkpoint.

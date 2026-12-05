@@ -52,7 +52,18 @@ A descriptor keeps the context, notes, and metadata from its definition. Applyin
 
 ## Extraction requirements
 
-Use literal context, note, metadata, and message values in the same chain rooted at the imported `t`. The current CLI doesn't trace aliases or a scope stored in a variable. A descriptor created by that chain can then be exported and reused anywhere.
+Extraction, lint checks, and compilation follow renamed `t` imports, immutable same-file translator aliases, and scopes stored in local variables. Context names and message text support local static string constants, concatenation, and templates with static string substitutions. Imported string constants, reassigned translator aliases, and runtime context names cannot be resolved.
+
+A scoped translator is callable: `settings('profile')` is shorthand for `settings.context('profile')`.
+
+```ts
+const section = 'settings';
+const child = 'profile';
+const settings = t.context(section);
+const save = settings(child).note('Button label').msg('Save');
+```
+
+This extracts `Save` under `settings.profile`, including its note. Notes and metadata must also be statically resolvable. Export the resulting descriptor to reuse it in other files.
 
 See [extraction](../cli/overview#2-understand-extraction) for supported markers and [message definitions](../intro#define-reusable-descriptors) for reuse.
 

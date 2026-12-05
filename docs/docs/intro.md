@@ -92,6 +92,37 @@ export function Welcome({ name }: { name: string; }) {
 
 Descriptors can be defined at module scope and reused across components. They resolve in the current language when rendered. `String`, `Number`, `Boolean`, and `Date` in `t.msg()` are type markers, not values. They describe the real values that every `t.text()`, `t.jsx()`, or `t.try()` call must provide.
 
+### Supported schema fields
+
+| Schema marker | Value supplied when rendering                                        |
+| ------------- | -------------------------------------------------------------------- |
+| `String`      | A string                                                             |
+| `Number`      | A number                                                             |
+| `Boolean`     | A boolean                                                            |
+| `Date`        | A `Date`                                                             |
+| `t.msg`       | A message descriptor with no outstanding required params             |
+| `t.jsx`       | A string or number; also a JSX element when rendering with `t.jsx()` |
+
+Each field also accepts a synchronous callback returning its value. Callbacks receive `{ languageId }` and resolve when the message renders. Schema markers describe required values; do not pass the markers themselves as runtime params.
+
+Use `t.msg` for a translated message nested inside another message. Bind the nested message's required params before passing it:
+
+```tsx
+const plan = t.msg('{name} plan', { name: String });
+const summary = t.msg('Current plan: <link>{plan}</link>', {
+  plan: t.msg,
+  link: t.jsx,
+});
+const selectedPlan = t.msg(plan, { name: 'Pro' });
+
+t.jsx(summary, { plan: selectedPlan, link: <a href='/plans' /> });
+t.text(summary, { plan: selectedPlan, link: '' });
+```
+
+`String` expects external text; `t.msg` expects a descriptor that translates in the current language. Binding with `t.msg(descriptor, params)` creates a new descriptor without translating it, so nested messages still react to language changes.
+
+A `t.jsx` field can be an ICU argument or a tag. For a tag, a scalar leaves its translated children in place without wrapping them. `t.text()` and descriptor binding accept only scalar values for these fields; pass JSX elements at the `t.jsx()` render site. See [message composition](./learn/formatting) and [reusable tagged descriptors](./learn/tags#reuse-tagged-message-descriptors).
+
 ## Return a string
 
 Use `t.text()` when an API expects a string, such as a notification handler or `document.title`. It accepts the same source strings, descriptors, and params as `t.jsx()`.

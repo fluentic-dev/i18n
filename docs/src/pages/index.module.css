@@ -113,7 +113,7 @@
 .exampleOutput { margin-top: auto; padding: 14px; background: var(--surface); border-radius: 6px; }
 .exampleOutput > span { color: var(--muted); font: 11px var(--ifm-font-family-monospace); letter-spacing: .08em; }
 .exampleOutput p { font: 13px/1.7 var(--ifm-font-family-monospace); margin: 6px 0 0; }
-.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .step { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 9px; padding: 20px 16px; background: var(--surface); color: var(--ink); }
 .step:hover { border-color: var(--blue); color: var(--ink); }
 .stepNumber { font: 11px var(--ifm-font-family-monospace); letter-spacing: .1em; color: var(--muted); margin-bottom: 14px; }

@@ -80,6 +80,34 @@ files: {
 },
 ```
 
+## Configure lint rules
+
+Add `lint` to `defineConfig()` to enforce project wording rules or adjust source parameter and translation-structure checks:
+
+```ts title="i18n.config.ts"
+import { defineConfig } from '@fluentic/i18n-cli';
+
+export default defineConfig({
+  languages: { source: 'en', targets: ['fr'] },
+  lint: {
+    forbiddenMessages: {
+      match: 'contains',
+      terms: 'OldBrand',
+      severity: 'error',
+      message: 'Use the current product name.',
+    },
+    parameterChecks: {
+      jsx: { skip: { match: 'exact', terms: 'Legacy greeting: {name}' } },
+      translation: true,
+    },
+  },
+});
+```
+
+Custom `forbiddenMessages` rules support `warning` or `error` severity. Built-in checks have fixed severities; `parameterChecks` can enable, disable, or skip checks for `msg`, `text`, `jsx`, and `translation`. Invalid ICU still errors when parameter checks are disabled. Use `lint --strict` to fail CI on warnings; strict mode is a CLI flag, not a config option.
+
+See [project lint configuration](./lint#configure-lint-in-your-project) for callback rules, per-message exceptions, defaults, and severity controls.
+
 ## Options and defaults
 
 | Option                   | Default / behavior                                                                                    |

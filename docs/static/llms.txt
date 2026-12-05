@@ -67,3 +67,5 @@ pnpm build
 ```
 
 Never edit generated `merged.*` catalogs directly. Edit `manual.jsonl`, then run merge.
+
+- Lint diagnostics and CI checks: https://fluenticstack.com/i18n/docs/cli/lint

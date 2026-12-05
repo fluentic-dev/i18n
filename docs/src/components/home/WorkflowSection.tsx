@@ -22,7 +22,7 @@ export function WorkflowSection() {
         {steps.map((step, index) => (
           <Link className={styles.step} key={step.title} to={step.to}>
             <span className={styles.stepNumber}>STEP 0{index + 1}</span>
-            <HomeIcon name={['code', 'extract', 'translate', 'review', 'download'][index]} />
+            <HomeIcon name={['code', 'extract', 'check', 'translate', 'review', 'download'][index]} />
             <Heading as='h3'>{step.title}</Heading>
             <p>
               <InlineCode text={step.text} />

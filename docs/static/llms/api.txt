@@ -4,6 +4,7 @@
 
 ```ts
 t.msg(source, schema?)                 // inert typed descriptor
+t.msg(descriptor, params)              // bind params without translating
 t.text(sourceOrDescriptor, params?)    // current-language string
 t.jsx(sourceOrDescriptor, params?)     // reactive React content
 t.jsx(() => element)                   // fine-grained reactive element boundary
@@ -18,6 +19,8 @@ t.notranslate(callback)                // source fallback with active-locale for
 ```
 
 `t.msg`, `t.text`, and message-form `t.jsx` require static sources for extraction. Callback-form `t.jsx` is a boundary; its nested message calls are extracted.
+
+Schema markers: `String`, `Number`, `Boolean`, `Date`, `t.msg`, and `t.jsx`. Each accepts its corresponding value or a synchronous callback receiving `{ languageId }`. `t.msg` requires a nested descriptor with all required params already bound. `String` accepts external text, not descriptors. `t.jsx` accepts strings/numbers in text rendering and binding, plus JSX elements at a `t.jsx()` render site. A scalar for a tag leaves translated children unwrapped. Binding creates a new descriptor; nested messages resolve at render time.
 
 ## Manager
 

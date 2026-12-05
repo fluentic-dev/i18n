@@ -14,7 +14,7 @@ const icons: Record<string, { path: string; tone: string; }> = {
   },
   rich: { tone: 'violet', path: 'M7 4v8a5 5 0 0 0 10 0V4 M4 21h16' },
   switch: { tone: 'teal', path: 'M4 8h15l-4-4 M20 16H5l4 4 M19 8l-4 4 M5 16l4-4' },
-  check: { tone: 'violet', path: 'M5 3h10l4 4v5 M15 3v5h4 M5 3v18h7 M8 8h3 M8 12h4 M14 18l3 3 5-6' },
+  check: { tone: 'amber', path: 'M5 3h10l4 4v5 M15 3v5h4 M5 3v18h7 M8 8h3 M8 12h4 M14 18l3 3 5-6' },
   components: { tone: 'blue', path: 'M3 3h7v7H3Z M14 14h7v7h-7Z M14 6h4v4 M6 14v4h4' },
   merge: { tone: 'violet', path: 'M5 4v4c0 4 7 3 7 7 M19 4v4c0 4-7 3-7 7 M12 15v6 M8 17l4 4 4-4' },
   translate: { tone: 'lime', path: 'M3 5h11 M8 3v2 M12 5c-1 6-5 9-9 11 M5 8c1 3 4 6 8 8 M14 21l4-10 4 10 M16 17h4' },

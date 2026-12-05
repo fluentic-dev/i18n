@@ -91,7 +91,7 @@ import { createGoogleTranslator, createDeepLTranslator } from '@fluentic/i18n-cl
 import { jsonConverter, csvConverter, xliffConverter } from '@fluentic/i18n-cli/converters';
 ```
 
-The provider aliases `googleTranslate` and `deeplTranslate` are removed. `filterTranslator(provider, { allow, deny })` restricts target IDs without overriding the provider's own support check. Matching ignores case; deny takes precedence.
+The provider aliases `googleTranslate` and `deeplTranslate` are removed. `filterTranslator(provider, { allow, deny, force })` restricts target IDs. Set `force: true` with an allow list to bypass the provider's support check for allowed targets. Matching ignores case; deny takes precedence.
 
 ## Exchange and handoff
 
@@ -110,9 +110,9 @@ The default handoff folder is `<output>/<dirs.exports>/handoff`. Use `--output <
 Commands use colored status tags, aligned details, elapsed times, and paths relative to the working directory when shorter. Use --verbose for individual files and translated message IDs. Color is automatic for terminals; --no-color or NO_COLOR disables it, and FORCE_COLOR=1 enables it. Extraction reports file/cache/message counts even on fully cached runs. Other commands report outcomes, translation counts, and locations. Warnings and readable errors go to stderr. Failures return status 1 without a stack trace; use `--debug` for technical details. Unknown converters list available formats. Programmatic APIs still reject with errors.
 
 
-## Read-only lint
+## Read-only lint checks
 
-Run `pnpm exec fluentic-i18n lint --config i18n.config.ts` to scan current sources and validate meta/manual/auto catalogs without updating files or calling translation providers. Use `--strict` to fail on warnings as well as errors. Coverage is informational; incomplete translation coverage is allowed. Generated merged catalogs and translation quality are not validated.
+Run `pnpm exec fluentic-i18n lint --config i18n.config.ts` (`hint` is an alias for `lint`) to scan current sources and validate meta/manual/auto catalogs without updating files or calling translation providers. Use `--strict` to fail on warnings as well as errors. Coverage is informational; incomplete translation coverage is allowed. Generated merged catalogs and translation quality are not validated.
 
 Lint checks ICU syntax, source argument/schema usage, translation structure, catalog rows, and extraction drift. Missing runtime arguments are errors; missing `t.msg` schema entries and extraction drift are warnings. Translation comparison allows language-specific plural categories but checks argument types, tags, select keys, plural offsets, exact-number cases, and formatting contracts.
 
@@ -121,3 +121,10 @@ Lint checks ICU syntax, source argument/schema usage, translation structure, cat
 `lint.forbiddenMessages` accepts one rule or an array using the same string matching, direct callbacks, or `{ check: callback }`. These callbacks receive the ICU source string and return diagnostic text, an array of diagnostic strings, or undefined; async callbacks are supported. Object rules may set `id` and `severity` (warning by default); matching rules may set a custom diagnostic `message`. No product names are forbidden by default. Callback failures are reported as errors. Keep config callbacks read-only.
 
 Static checks do not fully validate dynamic parameter objects, spreads, or descriptor rendering. Structural comparisons use sets and do not check repeated-placeholder counts or every nesting/branch-placement change.
+
+Supported lint diagnostics and severities: https://fluenticstack.com/i18n/docs/cli/lint
+
+`placeholder-only` warns on a message containing only a bare ICU argument; `dynamic-message` warns on a recognizable string that cannot be statically extracted. Both also appear during extraction, including cache hits. Static same-file string aliases, concatenation, template substitutions, translator aliases, and callable child contexts are supported. Dynamic strings are skipped.
+
+Project lint configuration: https://fluenticstack.com/i18n/docs/cli/lint#configure-lint-in-your-project
+Custom forbiddenMessages rules can set warning/error severity. Built-in parameter/schema and translation-structure severities are fixed; parameterChecks only enables, disables, or skips checks. Invalid ICU remains an error even with parameterChecks disabled. --strict is a CLI flag, not a defineConfig option; it fails on warnings without changing their severity.

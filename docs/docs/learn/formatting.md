@@ -164,7 +164,7 @@ t.text(inviteAda, { name: 'Ada', workspace: 'Design team' });
 t.text(invitation, { name: 'Lin', workspace: 'Engineering' });
 ```
 
-`String`, `Number`, `Boolean`, `Date`, and `t.msg` used in a schema describe required runtime values. They are not values themselves and cannot be passed to `t.text()` or `t.jsx()`. `t.clone()` preserves the original message literal and schema. Keep a `t.text()` call inside a function if its result needs to reflect the current language later.
+`String`, `Number`, `Boolean`, `Date`, `t.msg`, and `t.jsx` used in a schema describe required runtime values. They are not values themselves and cannot be passed to `t.text()` or `t.jsx()`. `t.clone()` preserves the original message literal and schema. Keep a `t.text()` call inside a function if its result needs to reflect the current language later.
 
 `t.params()` is still useful for typing or forwarding real runtime values:
 

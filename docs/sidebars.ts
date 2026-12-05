@@ -23,7 +23,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Translation tooling',
       collapsible: false,
-      items: ['cli/configuration', 'cli/translators', 'cli/formats', 'cli/hash'],
+      items: ['cli/lint', 'cli/configuration', 'cli/translators', 'cli/formats', 'cli/hash'],
     },
     {
       type: 'category',

@@ -10,18 +10,18 @@ This page summarizes the public message, runtime, state, and formatting APIs. Fo
 
 Import messages from `@fluentic/i18n` on every platform. `/core` is a compatibility alias. A platform adapter supplies JSX rendering.
 
-| API                                   | Behavior                                                                                                              |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `t.msg(source, schema?)`              | Define a typed descriptor without translating it; schema values are `String`, `Number`, `Boolean`, `Date`, or `t.msg` |
-| `t.msg(descriptor, params)`           | Copy a descriptor with typed params bound for later rendering; no translation happens yet                             |
-| `t.text(sourceOrDescriptor, params?)` | Format a string; typed descriptors require their declared params                                                      |
-| `t.jsx(sourceOrDescriptor, params?)`  | Return a React element that updates on language changes; core uses the configured JSX handler                         |
-| `t.jsx(() => element)`                | Wrap one React element in a fine-grained boundary that reruns only its callback on language changes                   |
-| `t.try(renderer, value, params?)`     | Use `t.text` or `t.jsx` for descriptors and return other values unchanged                                             |
-| `t.clone(descriptor)`                 | Copy a descriptor while preserving its message literal and param schema                                               |
-| `t.params(params?)`                   | Return the param object, or `{}` for nullish input                                                                    |
-| `t.tag(handlerOrElement)`             | Mark a tag callback; React adapters also accept an element to clone                                                   |
-| `t.notranslate(callback)`             | Skip lookup during a synchronous callback; still run ICU formatting                                                   |
+| API                                   | Behavior                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `t.msg(source, schema?)`              | Define a typed descriptor without translating it; schema values are `String`, `Number`, `Boolean`, `Date`, `t.msg`, or `t.jsx` |
+| `t.msg(descriptor, params)`           | Copy a descriptor with typed params bound for later rendering; no translation happens yet                                      |
+| `t.text(sourceOrDescriptor, params?)` | Format a string; typed descriptors require their declared params                                                               |
+| `t.jsx(sourceOrDescriptor, params?)`  | Return a React element that updates on language changes; core uses the configured JSX handler                                  |
+| `t.jsx(() => element)`                | Wrap one React element in a fine-grained boundary that reruns only its callback on language changes                            |
+| `t.try(renderer, value, params?)`     | Use `t.text` or `t.jsx` for descriptors and return other values unchanged                                                      |
+| `t.clone(descriptor)`                 | Copy a descriptor while preserving its message literal and param schema                                                        |
+| `t.params(params?)`                   | Return the param object, or `{}` for nullish input                                                                             |
+| `t.tag(handlerOrElement)`             | Mark a tag callback; React adapters also accept an element to clone                                                            |
+| `t.notranslate(callback)`             | Skip lookup during a synchronous callback; still run ICU formatting                                                            |
 
 `context(name)`, `note(text)`, and `meta(value)` return a scoped message API. Chain them before `msg`, `text`, or `jsx`. Context contributes to identity; notes accumulate; metadata is replaced by the latest value.
 

@@ -96,9 +96,9 @@ i18n/data/cache.local/
 
 Ignore `cache.local` in version control. Deleting it affects only extraction speed: the next extraction rebuilds it from source. Merging never reads this cache.
 
-`t.jsx()`, `t.text()`, and `t.msg()` are extraction markers. Use the named import `t` from `@fluentic/i18n` or `@fluentic/i18n/core`, and literal strings or template literals without interpolations. The extractor does not follow renamed imports, variable aliases, or scopes saved in variables. Inline `context()`, `note()`, and `meta()` chains are supported; see [metadata](../learn/metadata).
+`t.jsx()`, `t.text()`, and `t.msg()` are extraction markers. Import `t` from `@fluentic/i18n` or `@fluentic/i18n/core`. Extraction follows renamed imports, immutable same-file aliases, and stored scopes. Source text and context names can use local static strings, concatenation, or template literals whose substitutions resolve to static strings. Imported string constants and runtime values cannot be resolved. See [metadata](../learn/metadata) for callable child contexts.
 
-A dynamic source passed to `t.msg()` fails extraction; a non-literal message argument to `t.jsx()` or `t.text()` is skipped. The special `t.jsx(() => element)` callback is a reactive boundary rather than a message, so the outer call is ignored while literal `t.text()`, `t.jsx()`, and `t.msg()` calls inside its callback are extracted normally. Reused descriptors are extracted at their literal `t.msg()` definition.
+Recognizable dynamic strings passed to any message marker are skipped with a `dynamic-message` warning. Use a static ICU message with params instead. A source containing only a placeholder is extracted but gets a `placeholder-only` warning. Both warnings include source locations even on cached extraction runs. The special `t.jsx(() => element)` callback is a reactive boundary rather than a message: its outer call is ignored while static message calls inside are extracted normally. Reused descriptors are extracted at their static `t.msg()` definition.
 
 Extraction does not call an automatic translation provider or write runtime catalogs. It updates the authoring translation layers directly.
 
@@ -292,14 +292,16 @@ Programmatic APIs still reject with errors so callers can handle them. Reporter 
 
 ## Read-only lint checks
 
+Use [`lint`](./lint) to check source messages and translation catalogs for errors and inconsistencies. The reference lists every supported diagnostic kind and its severity, with examples and fixes. Use [project lint configuration](./lint#configure-lint-in-your-project) to add custom wording rules and control which parameter checks run.
+
 ```sh
 pnpm exec fluentic-i18n lint
 pnpm exec fluentic-i18n lint --strict
 ```
 
-`hint` is an alias for `lint`, including `hint --strict`. Both lint and extraction warn on a single bare ICU placeholder such as `t.msg('{name}', { name: String })`. Extraction keeps that message in the catalog. Both commands also warn when a recognized message call uses an unextractable string expression, such as a template with substitutions, concatenated text, or a string-typed parameter. Use a static ICU message such as `t.text('Hello {name}', { name })`. Descriptor references and JSX renderer callbacks are valid inputs. Extraction reports warnings with source locations on cached runs as well.
+`hint` is an alias for `lint`, including `hint --strict`. Both lint and extraction warn on a single bare ICU placeholder such as `t.msg('{name}', { name: String })`. Extraction keeps that message in the catalog. Both commands also warn when a recognized message call uses an unextractable string expression, such as a template or concatenation containing runtime values, or a string-typed parameter. Use a static ICU message such as `t.text('Hello {name}', { name })`. Descriptor references and JSX renderer callbacks are valid inputs. Extraction reports warnings with source locations on cached runs as well.
 
-From the repository root, run `pnpm --filter @example/hint test` for the runnable hint example suite, or `pnpm --filter @example/hint hint --strict` for its fully translated clean case.
+From the repository root, run `pnpm --filter @example/hint test` for the runnable lint example suite, or `pnpm --filter @example/hint hint --strict` for its fully translated clean case.
 
 `lint` scans the configured source files without using or writing the extraction cache. It checks `meta.jsonl` and every target language's `manual.jsonl` and `auto.jsonl`, reports diagnostics with rule codes and locations, and summarizes translation coverage. It does not generate translations, invoke providers, or write catalogs. As with other commands, loading the config executes your config module.
 
