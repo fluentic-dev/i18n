@@ -1,3 +1,4 @@
+import type { ExtractionWarning } from '@fluentic/i18n-compiler';
 import { glob } from 'fast-glob';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { hashText } from './hash';
 import { getPaths, writeJson } from './store';
 import type { MessageRecord } from './types';
 
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 4;
 export type ExtractStats = { files: number; cached: number; parsed: number; skipped: number; removed: number; };
 
 type FileHash = { hash: number; size: number; updated: number; };
@@ -22,6 +23,7 @@ type ExtractCache = {
   version: number;
   files: string[];
   messages: Record<string, MessageRecord[]>;
+  warnings: Record<string, ExtractionWarning[]>;
 };
 
 async function readCache<T>(file: string, fallback: T): Promise<T> {
@@ -45,7 +47,8 @@ function validExtract(value: ExtractCache): boolean {
   return Boolean(
     value && typeof value === 'object' && Array.isArray(value.files) &&
       value.files.every((file) => typeof file === 'string') && value.messages && typeof value.messages === 'object' &&
-      Object.values(value.messages).every(Array.isArray),
+      Object.values(value.messages).every(Array.isArray) && value.warnings && typeof value.warnings === 'object' &&
+      Object.values(value.warnings).every(Array.isArray),
   );
 }
 
@@ -58,6 +61,7 @@ export async function extractWithCache(
   config: ReturnType<typeof import('./config').prepareConfig>,
   onFile: (file: string) => void,
   onSummary?: (stats: ExtractStats) => void,
+  onWarning?: (file: string, warning: ExtractionWarning) => void,
 ): Promise<MessageRecord[]> {
   const rootDir = path.resolve(config.root);
   if (!(await stat(rootDir)).isDirectory()) {
@@ -68,7 +72,7 @@ export async function extractWithCache(
   const fingerprint = JSON.stringify([CACHE_VERSION, includes, excludes]);
   const paths = getPaths(config);
   const emptyHashes: FileHashes = { version: CACHE_VERSION, rootDir, fingerprint, hashes: {} };
-  const emptyExtract: ExtractCache = { version: CACHE_VERSION, files: [], messages: {} };
+  const emptyExtract: ExtractCache = { version: CACHE_VERSION, files: [], messages: {}, warnings: {} };
   let hashes = await readCache(paths.fileHashes, emptyHashes);
   let extracted = await readCache(paths.extractCache, emptyExtract);
 
@@ -99,6 +103,7 @@ export async function extractWithCache(
   const nextHashes: Record<string, FileHash> = {};
   const nextMessages: Record<string, MessageRecord[]> = {};
 
+  const warnings: Record<string, ExtractionWarning[]> = {};
   for (const entry of entries) {
     const file = entry.path;
     const updated = entry.stats?.mtimeMs ?? 0;
@@ -109,6 +114,7 @@ export async function extractWithCache(
     if (cachedHash && cachedMessages && cachedHash.updated === updated && cachedHash.size === size) {
       nextHashes[file] = cachedHash;
       nextMessages[file] = cachedMessages;
+      if (extracted.warnings[file]) warnings[file] = extracted.warnings[file];
       stats.cached++;
       continue;
     }
@@ -119,13 +125,16 @@ export async function extractWithCache(
 
     if (cachedHash && cachedMessages && cachedHash.hash === hash) {
       nextMessages[file] = cachedMessages;
+      if (extracted.warnings[file]) warnings[file] = extracted.warnings[file];
       stats.cached++;
       continue;
     }
 
     if (mayContainMessages(text)) {
       try {
-        nextMessages[file] = extractMessages(text, file);
+        nextMessages[file] = extractMessages(text, file, {
+          onWarning: (warning) => (warnings[file] ??= []).push(warning),
+        });
       } catch (error) {
         throw contextualError(`Could not extract messages from ${displayPath(file)}`, error);
       }
@@ -137,7 +146,7 @@ export async function extractWithCache(
     }
   }
 
-  const nextExtract: ExtractCache = { version: CACHE_VERSION, files, messages: nextMessages };
+  const nextExtract: ExtractCache = { version: CACHE_VERSION, files, messages: nextMessages, warnings };
   const nextFileHashes: FileHashes = {
     version: CACHE_VERSION,
     rootDir,
@@ -158,6 +167,9 @@ export async function extractWithCache(
       throw new Error(`[i18n] conflicting metadata for ${JSON.stringify(item.source)}`);
     }
     previous.notes = [...new Set([...previous.notes, ...item.notes])];
+  }
+  for (const [file, entries] of Object.entries(warnings)) {
+    for (const warning of entries) onWarning?.(file, warning);
   }
   onSummary?.(stats);
   return [...messages.values()].sort((a, b) =>

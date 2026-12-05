@@ -1,6 +1,6 @@
 # Releases
 
-Changesets keeps the six workspace versions coordinated. Publishing is selective: `pnpm release` compares packed contents with the last verified npm publication and uploads only changed packages. A workspace version bump alone does not trigger publication.
+Changesets keeps the six workspace versions coordinated. Publishing is selective: `pnpm release` compares packed contents with the last verified npm publication and uploads only changed packages by default. A workspace version bump alone does not trigger publication.
 
 ## Prepare
 
@@ -11,6 +11,8 @@ Changesets keeps the six workspace versions coordinated. Publishing is selective
 5. Review `plan.json`, the changelogs, and the selected archives. Commit the source, versions, lockfile, plan, checksums, and release notes. Tarballs are ignored by Git; retain or attach them to the release.
 
 `node scripts/release.mjs --dry-run` prepares the same plan without rebuilding. Neither preparation command publishes or changes the publication ledger.
+
+For an all-package release, run `pnpm release:prepare --all`. Every public package is selected at the coordinated workspace version. The plan records this choice for subsequent preparation, publication, and retries of that version. Packages already verified at the release version are skipped on retry.
 
 ## Publish
 

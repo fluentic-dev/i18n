@@ -217,6 +217,22 @@ importers:
         specifier: ^6.0.0
         version: 6.0.1(webpack@5.112.2)
 
+  examples/hint:
+    dependencies:
+      '@fluentic/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+    devDependencies:
+      '@fluentic/i18n-cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+      '@types/react':
+        specifier: ^19.2.14
+        version: 19.3.0
+
   examples/i18n:
     dependencies:
       '@fluentic/i18n':

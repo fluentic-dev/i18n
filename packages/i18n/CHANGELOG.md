@@ -1,5 +1,11 @@
 # @fluentic/i18n
 
+## 0.1.0-beta.8
+
+### Minor Changes
+
+- Call a scoped translator with a same-file static string to append a child context. Extract, lint, and compile messages through these chains and resolve static string concatenations and interpolations.
+
 ## 0.1.0-beta.7
 
 ## 0.1.0-beta.6

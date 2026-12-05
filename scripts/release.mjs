@@ -229,10 +229,10 @@ export async function publishSelected(selected, operations, {
 
 export async function main(args = process.argv.slice(2)) {
   const valid = new Set(['--baseline', '--prepare', '--publish', '--dry-run']);
-  if (args.some((arg) => !valid.has(arg)) || args.length !== 1) {
-    throw new Error('Usage: node scripts/release.mjs --baseline|--prepare|--dry-run|--publish');
+  const [mode, selection] = args;
+  if (!valid.has(mode) || args.length > 2 || (selection && (selection !== '--all' || mode === '--baseline'))) {
+    throw new Error('Usage: node scripts/release.mjs --baseline|--prepare|--dry-run|--publish [--all]');
   }
-  const mode = args[0];
   const pre = existsSync(join(root, '.changeset/pre.json')) ? json(join(root, '.changeset/pre.json')) : null;
   const tag = pre?.mode === 'pre' ? pre.tag : 'latest';
   // Baselines are separate per npm channel: beta publication must not suppress a stable release.
@@ -284,7 +284,8 @@ export async function main(args = process.argv.slice(2)) {
     const pendingPath = join(output, `pending-${tag}.json`);
     const pending = existsSync(pendingPath) ? json(pendingPath) : {};
     const previousPlan = existsSync(join(output, 'plan.json')) ? json(join(output, 'plan.json')) : null;
-    const plan = { fingerprintVersion, version, tag, packages: [] };
+    const allPackages = selection === '--all' || previousPlan?.allPackages === true;
+    const plan = { fingerprintVersion, version, tag, ...(allPackages && { allPackages: true }), packages: [] };
     for (const pkg of packages) {
       const { name } = pkg.manifest;
       const directory = join(temp, name.replaceAll('/', '-'));
@@ -296,7 +297,7 @@ export async function main(args = process.argv.slice(2)) {
       writeJson(join(stage, 'package.json'), manifest);
       const checksum = fingerprint(stage);
       const previous = ledger.packages[name];
-      if (previous?.checksum === checksum) {
+      if (previous?.checksum === checksum && (!allPackages || previous.version === version)) {
         plan.packages.push({ name, action: 'skip', version: previous.version, workspaceVersion: version, checksum });
         console.log(`Skip    ${name} (unchanged; stays ${previous.version})`);
         continue;

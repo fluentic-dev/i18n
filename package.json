@@ -14,7 +14,7 @@
     "format": "DPRINT_CACHE_DIR=$PWD/.dprint-cache dprint fmt",
     "format:check": "DPRINT_CACHE_DIR=$PWD/.dprint-cache dprint check",
     "test:docs-workflow": "pnpm --filter @fluentic/i18n build && pnpm --filter @fluentic/i18n-compiler build && pnpm --filter @fluentic/i18n-cli build && node --test tests/docs-workflow.test.mjs",
-    "test:examples": "pnpm --filter @example/i18n test",
+    "test:examples": "pnpm --filter @example/i18n --filter @example/hint test",
     "build:packages": "pnpm --filter './packages/*' -r build",
     "build:examples": "pnpm --filter '@example/*' -r build",
     "test:bundles": "node scripts/measure-bundles.mjs",

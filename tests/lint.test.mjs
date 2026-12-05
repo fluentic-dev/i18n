@@ -28,6 +28,7 @@ test('source lint resolves scopes, reports parameters, and distinguishes schemas
     ['error', 'missing-param'],
     ['error', 'schema-as-value'],
     ['warning', 'schema-type'],
+    ['warning', 'placeholder-only'],
     ['error', 'invalid-schema'],
   ]);
   assert.equal(result.messages[0].context, 'form');
@@ -42,14 +43,15 @@ test('source lint handles nested ICU, break, shadowing, dynamic objects, and cal
     t.jsx('<strong>{name}</strong>', { strong: t.tag(chunks => chunks), name: () => 'A' });
     t.msg('<strong>{name}</strong>', { name: String });
     t.text('{n, plural, one {One} other {{name}}}', { n: 2, name: 'A' });
-    t.text('{name}', dynamicParams);
-    t.text('{name}', { ...dynamicParams });
-    t.text('{name}', { name: String, ...dynamicParams });
+    t.text('Hello {name}', dynamicParams);
+    t.text('Hello {name}', { ...dynamicParams });
+    t.text('Hello {name}', { name: String, ...dynamicParams });
     t.jsx(() => <div />);
+    import { descriptor } from './messages';
     t.text(descriptor);
     t.msg(descriptor, { name: user.name });
     function f(t) { t.text('{name}'); }
-    function g(String) { t.text('{name}', { name: String }); }
+    function g(String) { t.text('Hello {name}', { name: String }); }
   `).diagnostics,
     [],
   );
@@ -62,7 +64,9 @@ test('source lint continues after malformed messages and scope errors', () => {
   const result = scan(`t.text('{bad'); t.msg(dynamic); t.context(dynamic).text('Hello'); t.jsx('{missing}');`);
   assert.deepEqual(result.diagnostics.map((d) => d.code), [
     'invalid-icu',
+    'dynamic-message',
     'extraction',
+    'placeholder-only',
     'missing-param',
   ]);
 });
@@ -205,6 +209,7 @@ test('lint continues across source parse failures and invalid metadata without m
   await writeFile(path.join(f.catalogs, 'fr/auto.jsonl'), JSON.stringify(['Hello {name}', '{bad']));
   const result = await lint(f.config);
   assert.deepEqual(result.diagnostics.map((d) => d.code), [
+    'placeholder-only',
     'missing-param',
     'extraction',
     'invalid-metadata',
@@ -325,7 +330,12 @@ test('parameterChecks disables all parameter diagnostics but preserves extractio
     t.msg(dynamic);
   `;
   const result = lintSource(code, 'test.ts', undefined, { parameterChecks: false });
-  assert.deepEqual(result.diagnostics.map((d) => d.code), ['invalid-icu']);
+  assert.deepEqual(result.diagnostics.map((d) => d.code), [
+    'placeholder-only',
+    'placeholder-only',
+    'invalid-icu',
+    'dynamic-message',
+  ]);
   assert.equal(result.messages.length, 5);
 });
 
@@ -624,7 +634,10 @@ test('lint separates the heading and diagnostic summary without duplicate blank 
 test('t.msg schemas require descriptors and are not runtime values', () => {
   assert.deepEqual(scan(`t.msg('Revenue, by {basis}', { basis: t.msg });`).diagnostics, []);
   assert.deepEqual(scan(`t.msg('{count, number}', { count: t.msg });`).diagnostics.map((d) => d.code), ['schema-type']);
-  assert.deepEqual(scan(`t.text('{basis}', { basis: t.msg });`).diagnostics.map((d) => d.code), ['schema-as-value']);
+  assert.deepEqual(scan(`t.text('{basis}', { basis: t.msg });`).diagnostics.map((d) => d.code), [
+    'placeholder-only',
+    'schema-as-value',
+  ]);
 });
 
 test('CLI lint and extraction support descriptor schemas, bindings, and direct nested values', async (t) => {
@@ -669,4 +682,52 @@ test('source lint recognizes JSX schemas and checks where elements can be passed
     t.text('See {layout}', { layout: <>Room</> });
   `);
   assert.deepEqual(result.diagnostics.map(({ code }) => code), ['invalid-schema', 'schema-as-value', 'param-type']);
+});
+
+test('hint and extraction report the same message warnings on cold and cached runs', async (t) => {
+  const f = await fixture(t);
+  const app = path.join(f.root, 'src/app.tsx');
+  await writeFile(
+    app,
+    `import {t} from '@fluentic/i18n';
+import {descriptor} from './messages';
+t.msg('{name}', {name: String});
+function title(name: string) {
+  t.text(name);
+  t.text('Welcome ' + name);
+  const label = \`Hello \${name}\`;
+  t.msg(label);
+}
+function getTitle(): string { return 'Title'; }
+t.text(getTitle());
+t.text(descriptor);
+t.jsx(() => <span />);
+t.text('{n, number}', {n: 2});
+t.text('Hello {name}', {name: 'Sam'});
+`,
+  );
+  for (const cached of [false, true]) {
+    const events = [];
+    const messages = await extract(f.config, (event) => events.push(event));
+    const warnings = events.filter((event) => event.type === 'warning');
+    assert.equal(warnings.length, 5);
+    assert.match(warnings[0].message, /src\/app.tsx:3:7 \[placeholder-only\]/);
+    assert.ok(warnings.slice(1).every((event) => event.message.includes('[dynamic-message]')));
+    assert.ok(messages.some((item) => item.source === '{name}'));
+    assert.match(events.at(-1).details.Files, new RegExp(cached ? '1 cached' : '1 parsed'));
+  }
+  const config = path.join(f.root, 'i18n.config.mjs');
+  const module = new URL('../packages/cli/dist/index.mjs', import.meta.url).href;
+  await writeFile(
+    config,
+    `import {defineConfig} from ${JSON.stringify(module)}; export default defineConfig(${JSON.stringify(f.config)});`,
+  );
+  const cli = fileURLToPath(new URL('../packages/cli/dist/bin.mjs', import.meta.url));
+  const hint = spawnSync(process.execPath, [cli, '-c', config, 'hint', '--strict'], { encoding: 'utf8' });
+  assert.equal(hint.status, 1);
+  assert.match(hint.stdout + hint.stderr, /0 errors · 5 warnings/);
+  await writeFile(app, "import {t} from '@fluentic/i18n'; t.text('Welcome');");
+  const events = [];
+  await extract(f.config, (event) => events.push(event));
+  assert.ok(!events.some((event) => event.type === 'warning'));
 });

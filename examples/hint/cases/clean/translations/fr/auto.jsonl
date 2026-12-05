@@ -1,0 +1,8 @@
+["{amount, number}",""]
+["{n, plural, one {One file} other {# files}}",""]
+["Account",""]
+["Created {day, date}",""]
+["First{break}Second",""]
+["Hello {name}",""]
+["Open <link>settings</link>",""]
+["settings.profile","Save changes",""]

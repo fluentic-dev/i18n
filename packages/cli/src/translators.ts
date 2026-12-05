@@ -1,24 +1,29 @@
 import { DiagnosticError } from './errors';
+import {
+  deeplBetaSourceLanguages,
+  deeplBetaTargetLanguages,
+  deeplSourceLanguages,
+  deeplTargetLanguages,
+  googleLanguages,
+} from './provider-languages';
 import { defineTranslator } from './translator';
-import type { ProviderTranslatorOptions, ProviderTranslatorOptionsFactory, Translator } from './types';
+import type {
+  DeepLTranslatorOptions,
+  ProviderTranslatorOptions,
+  ProviderTranslatorOptionsFactory,
+  TranslationRequest,
+  Translator,
+} from './types';
 
-const deeplSourceLanguages = new Set(
-  'ar bg cs da de el en es et fi fr he hu id it ja ko lt lv nb nl pl pt ro ru sk sl sv th tr uk vi zh'.split(' '),
-);
-const deeplTargetLanguages = new Set(
-  'ar bg cs da de el en en-gb en-us es es-419 et fi fr he hu id it ja ko lt lv nb nl pl pt pt-br pt-pt ro ru sk sl sv th tr uk vi zh zh-hans zh-hant'
-    .split(
-      ' ',
-    ),
-);
-
-type ProviderOptions = ProviderTranslatorOptions | ProviderTranslatorOptionsFactory;
+type ProviderOptions<T extends ProviderTranslatorOptions = ProviderTranslatorOptions> =
+  | T
+  | ProviderTranslatorOptionsFactory<T>;
 
 export function createGoogleTranslator(options?: ProviderOptions): Translator {
   return defineTranslator({
     batch: 50,
     tag: false,
-    support: () => true,
+    support: (request) => supportsLanguages(request, options, googleLanguages, googleLanguages),
     translate: async ({ items, sourceLanguageId, targetLanguageId, env }) => {
       const resolved = resolveOptions(options, env);
       const key = resolved.apiKey ?? env(resolved.apiKeyEnv ?? 'GOOGLE_TRANSLATE_API_KEY');
@@ -51,13 +56,15 @@ export function createGoogleTranslator(options?: ProviderOptions): Translator {
   });
 }
 
-export function createDeepLTranslator(options?: ProviderOptions): Translator {
+export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorOptions>): Translator {
   return defineTranslator({
     batch: 50,
     tag: true,
-    support: ({ sourceLanguageId, targetLanguageId }) =>
-      deeplSourceLanguages.has(sourceLanguageId.toLowerCase()) &&
-      deeplTargetLanguages.has(targetLanguageId.toLowerCase()),
+    support: (request) =>
+      supportsLanguages(request, options, deeplSourceLanguages, deeplTargetLanguages, {
+        sources: deeplBetaSourceLanguages,
+        targets: deeplBetaTargetLanguages,
+      }),
     translate: async ({ items, sourceLanguageId, targetLanguageId, env }) => {
       const resolved = resolveOptions(options, env);
       const key = resolved.apiKey ?? env(resolved.apiKeyEnv ?? 'DEEPL_API_KEY');
@@ -87,10 +94,29 @@ export function createDeepLTranslator(options?: ProviderOptions): Translator {
   });
 }
 
+function supportsLanguages(
+  request: TranslationRequest,
+  options: ProviderOptions<DeepLTranslatorOptions> | undefined,
+  sources: ReadonlySet<string>,
+  targets: ReadonlySet<string>,
+  beta?: { sources: ReadonlySet<string>; targets: ReadonlySet<string>; },
+): boolean {
+  const source = request.sourceLanguageId.toLowerCase();
+  const target = request.targetLanguageId.toLowerCase();
+  if (sources.has(source) && targets.has(target)) return true;
+  const resolved = resolveOptions(options, request.env);
+  const extra = new Set(resolved.extraSupportedLanguages?.map((code) => code.trim().toLowerCase()));
+  const preview = resolved.enableBetaLanguages ? beta : undefined;
+  return Boolean(
+    (sources.has(source) || extra.has(source) || preview?.sources.has(source)) &&
+      (targets.has(target) || extra.has(target) || preview?.targets.has(target)),
+  );
+}
+
 function resolveOptions(
-  options: ProviderOptions | undefined,
+  options: ProviderOptions<DeepLTranslatorOptions> | undefined,
   env: (name: string) => string,
-): ProviderTranslatorOptions {
+): DeepLTranslatorOptions {
   const value = typeof options === 'function' ? options({ env }) : options ?? {};
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Invalid translator options. Return an options object from the provider factory.');
@@ -99,6 +125,16 @@ function resolveOptions(
     if (value[field] !== undefined && (typeof value[field] !== 'string' || !value[field].trim())) {
       throw new Error(`Invalid translator option "${field}". Use a non-empty string.`);
     }
+  }
+  const extra = value.extraSupportedLanguages;
+  if (
+    extra !== undefined &&
+    (!Array.isArray(extra) || !Array.from(extra).every((code) => typeof code === 'string' && code.trim()))
+  ) {
+    throw new Error('Invalid translator option "extraSupportedLanguages". Use an array of non-empty language IDs.');
+  }
+  if (value.enableBetaLanguages !== undefined && typeof value.enableBetaLanguages !== 'boolean') {
+    throw new Error('Invalid translator option "enableBetaLanguages". Use a boolean.');
   }
   return value;
 }

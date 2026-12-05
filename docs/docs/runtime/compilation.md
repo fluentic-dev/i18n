@@ -72,12 +72,16 @@ Compiler adapters only transform application source; catalog loading stays with 
 
 ```ts
 import { t as tr } from '@fluentic/i18n';
-const account = tr.context('account');
-const actions = account.context('actions');
-export const save = actions.msg('Save');
+const section = 'account';
+const child = 'actions';
+const account = tr.context(section);
+const actions = account(child);
+export const save = actions.note('Button label').msg('Save');
 ```
 
 The compiler follows bindings back to the actual Fluentic `t` import. It removes static context chains and injects a hash plus compiled source fallback. Shadowed variables and unrelated `.text()` calls are left alone. Namespace imports, immutable local aliases, static string constants, and TypeScript expression wrappers are supported.
+
+Calling a scoped translator with one string appends a context segment, so `account(child)` and `account.context(child)` both produce `account.actions`. Extraction, lint, and compilation trace same-file string aliases, string concatenations, and template literals whose substitutions resolve to strings. A context segment supplied by another file or computed at runtime produces a static-context diagnostic.
 
 Scoped translators must remain local and must not be reassigned, exported, or passed into unknown functions. Repeat the context in another file. Descriptors created by `t.msg()` can be exported normally. Dynamic ICU strings require the normal runtime; the compiled runtime rejects them rather than importing a parser silently.
 

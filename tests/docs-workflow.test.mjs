@@ -183,7 +183,7 @@ test('automatic translation selects the first provider supporting each language 
     const google = createGoogleTranslator({ apiKey: 'not-used-by-support' });
     const supportRequest = { sourceLanguageId: 'en', targetLanguageId: 'fr', items: [], env: () => '' };
     assert.equal(await deepL.support(supportRequest), true);
-    assert.equal(await deepL.support({ ...supportRequest, targetLanguageId: 'ga' }), false);
+    assert.equal(await deepL.support({ ...supportRequest, targetLanguageId: 'ga' }), true);
     assert.equal(await google.support({ ...supportRequest, targetLanguageId: 'ga' }), true);
     await mkdir(path.join(directory, 'src'));
     await writeFile(path.join(directory, 'src/messages.ts'), `import { t } from '@fluentic/i18n'; t.text('Hello');`);

@@ -1,0 +1,8 @@
+["{amount, number}",{"notes":[]}]
+["{n, plural, one {One file} other {# files}}",{"notes":[]}]
+["Account",{"notes":[]}]
+["Created {day, date}",{"notes":[]}]
+["First{break}Second",{"notes":[]}]
+["Hello {name}",{"notes":[]}]
+["Open <link>settings</link>",{"notes":[]}]
+["settings.profile","Save changes",{"notes":["Button label"],"meta":{"screen":"profile"}}]

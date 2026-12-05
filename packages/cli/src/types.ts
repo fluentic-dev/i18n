@@ -59,7 +59,13 @@ export type ProviderTranslatorOptions = {
   apiKeyEnv?: string;
   endpoint?: string;
   apiKey?: string;
+  /** Extra source and target language IDs accepted by this provider instance. */
+  extraSupportedLanguages?: readonly string[];
 };
-export type ProviderTranslatorOptionsFactory = (
+export type DeepLTranslatorOptions = ProviderTranslatorOptions & {
+  /** Accept beta languages included in this CLI version's DeepL snapshot. */
+  enableBetaLanguages?: boolean;
+};
+export type ProviderTranslatorOptionsFactory<T extends ProviderTranslatorOptions = ProviderTranslatorOptions> = (
   context: { env: (name: string) => string; },
-) => ProviderTranslatorOptions;
+) => T;

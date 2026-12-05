@@ -8,6 +8,7 @@ I18nManager.setTranslationLoader(({ languageId }) => languageId === 'fr' ? frenc
 
 const shared = t.msg('Hello, {name}', { name: String });
 const inline: ReactElement = t.jsx('Hello');
+const childContext: ReactElement = t.context('menu')('actions').note('Button').jsx('Save');
 const scoped: ReactElement = t.context('welcome').note('Greeting').meta({ screen: 'home' }).jsx(shared, {
   name: 'Ada',
 });

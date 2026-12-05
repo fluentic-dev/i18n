@@ -14,7 +14,7 @@ import {
 } from './analyze';
 import { compileMessage, messageId } from './message';
 
-export { collectMessages } from './analyze';
+export { collectMessages, type ExtractionWarning } from './analyze';
 export * from './filter';
 export * from './lint';
 export * from './message';
@@ -131,7 +131,9 @@ export function compileProgram(code: string, filename: string, options: Compiler
 
       if (!scope) return;
 
-      if (method === 'jsx' && resolveJsxCallback(path.get('arguments.0') as NodePath)) return;
+      if (scope === analysis.root && method === 'jsx' && resolveJsxCallback(path.get('arguments.0') as NodePath)) {
+        return;
+      }
 
       const source = literal(path.get('arguments.0') as NodePath);
 
@@ -160,7 +162,7 @@ export function compileProgram(code: string, filename: string, options: Compiler
     CallExpression(path) {
       const name = memberName(path.get('callee'));
 
-      if (name && ['context', 'note', 'meta'].includes(name)) analysis.resolve(path);
+      if (!name || ['context', 'note', 'meta'].includes(name)) analysis.resolve(path);
     },
   });
   const expressionUse = (path: NodePath): NodePath => {
@@ -193,6 +195,7 @@ export function compileProgram(code: string, filename: string, options: Compiler
     const parent = use.parentPath;
 
     if (parent?.isVariableDeclarator() || parent?.isExpressionStatement()) continue;
+    if (parent?.isCallExpression() && parent.get('callee') === use && analysis.scopeCalls.has(parent)) continue;
     if (parent?.isMemberExpression() && parent.get('object') === use) {
       if (parent.parentPath?.isCallExpression()) continue;
       if (isJsxSchemaReference(parent)) {
@@ -214,6 +217,7 @@ export function compileProgram(code: string, filename: string, options: Compiler
       const parent = use.parentPath;
 
       if (parent?.isVariableDeclarator() && parent.get('init') === use) continue;
+      if (parent?.isCallExpression() && parent.get('callee') === use && analysis.scopeCalls.has(parent)) continue;
       if (parent?.isMemberExpression() && parent.get('object') === use) {
         const method = memberName(parent);
 
@@ -288,6 +292,13 @@ export function compileProgram(code: string, filename: string, options: Compiler
   for (const reference of jsxSchemaReferences) {
     reference.replaceWith(b.memberExpression(b.cloneNode(helper), b.identifier('jsx')));
   }
+  for (const path of analysis.scopeCalls) {
+    if (!path.removed) {
+      const use = expressionUse(path);
+
+      if (use.parentPath?.isExpressionStatement()) use.parentPath.remove();
+    }
+  }
   // All scope uses were checked before mutation. Remove aliases from leaves to roots.
   let removed = true;
 
@@ -307,13 +318,6 @@ export function compileProgram(code: string, filename: string, options: Compiler
     }
   }
 
-  for (const path of analysis.scopeCalls) {
-    if (!path.removed) {
-      const use = expressionUse(path);
-
-      if (use.parentPath?.isExpressionStatement()) use.parentPath.remove();
-    }
-  }
   for (const declaration of declarations) declaration.node.source.value = importMap[declaration.node.source.value];
   program!.scope.crawl();
 

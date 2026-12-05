@@ -62,10 +62,57 @@ test('filterTranslator matches exact target IDs ignoring case, with deny taking 
 });
 
 test('filterTranslator preserves DeepL source and target support restrictions', async () => {
-  const filtered = filterTranslator(createDeepLTranslator(), { allow: ['fr', 'ga'] });
+  const filtered = filterTranslator(createDeepLTranslator(), { allow: ['fr', 'haw'] });
   assert.equal(await filtered.support(request('fr')), true);
-  assert.equal(await filtered.support(request('ga')), false);
-  assert.equal(await filtered.support(request('fr', 'ga')), false);
+  assert.equal(await filtered.support(request('haw')), false);
+  assert.equal(await filtered.support(request('fr', 'haw')), false);
+});
+
+test('force bypasses provider support only for targets that pass the filter', async () => {
+  const provider = defineTranslator({ translate: () => [], support: () => false });
+  assert.equal(await filterTranslator(provider, { force: false }).support(request('hr')), false);
+  assert.equal(await filterTranslator(provider, { force: true, deny: ['DE'] }).support(request('hr')), true);
+  assert.equal(await filterTranslator(provider, { force: true, deny: ['DE'] }).support(request('de')), false);
+  assert.equal(await filterTranslator(provider, { force: true, allow: [] }).support(request('hr')), false);
+});
+
+test('built-in language snapshots distinguish supported pairs, aliases, and target-only variants', async () => {
+  const deepl = createDeepLTranslator();
+  const google = createGoogleTranslator();
+  for (const provider of [deepl, google]) {
+    assert.equal(await provider.support(request('HR')), true);
+    assert.equal(await provider.support(request('en', 'hr')), true);
+    assert.equal(await provider.support(request('xx')), false);
+    assert.equal(await provider.support(request('fr', 'xx')), false);
+  }
+  assert.equal(await deepl.support(request('fr-CA', 'ga')), true);
+  assert.equal(await deepl.support(request('ga', 'fr-CA')), false);
+  for (const code of ['haw', 'zh-TW', 'fil', 'tl', 'he', 'iw']) {
+    assert.equal(await google.support(request(code)), true);
+  }
+});
+
+test('provider options extend both language directions per instance and preserve the bundled lists', async () => {
+  for (const create of [createGoogleTranslator, createDeepLTranslator]) {
+    const extra = ['x-new'];
+    for (
+      const options of [{ extraSupportedLanguages: extra }, ({ env }) => ({ extraSupportedLanguages: [env('EXTRA')] })]
+    ) {
+      const translator = create(options);
+      for (const [target, source] of [['X-NEW', 'en'], ['hr', 'X-NEW']]) {
+        assert.equal(await translator.support({ ...request(target, source), env: () => 'x-new' }), true);
+      }
+      assert.equal(await translator.support({ ...request('x-other'), env: () => 'x-new' }), false);
+      assert.equal(await translator.support(request('hr')), true);
+    }
+    assert.equal(await create().support(request('x-new')), false);
+    assert.throws(() => create({ extraSupportedLanguages: 'hr' }).support(request('x-new')), /extraSupportedLanguages/);
+  }
+  assert.equal(await createDeepLTranslator({ enableBetaLanguages: true }).support(request('x-unknown')), false);
+  assert.throws(
+    () => createDeepLTranslator({ enableBetaLanguages: 1 }).support(request('x-new')),
+    /enableBetaLanguages/,
+  );
 });
 
 test('filterTranslator preserves async support, request data, batching, tags, and translation', async () => {
@@ -114,7 +161,10 @@ test('filtered translators fall through in CLI order and report targets accepted
       languages: { source: 'en', targets: ['fr', 'de', 'ja', 'vi'] },
       files: { includes: ['src/*.ts'] },
       translator: [
-        filterTranslator(provider('first'), { allow: ['fr', 'de', 'ja'], deny: ['ja'] }),
+        filterTranslator(
+          defineTranslator({ translate: provider('first'), support: () => assert.fail('forced support was called') }),
+          { allow: ['fr', 'de', 'ja'], deny: ['ja'], force: true },
+        ),
         filterTranslator(provider('fallback'), { deny: ['vi'] }),
       ],
     };

@@ -34,7 +34,11 @@ export async function extract(config: I18nConfig, report?: Reporter): Promise<Me
   let stats!: ExtractStats;
   const messages = await extractWithCache(prepared, (file) => report?.({ type: 'file:processed', file }), (value) => {
     stats = value;
-  });
+  }, (file, warning) =>
+    report?.({
+      type: 'warning',
+      message: `${file}:${warning.line}:${warning.column} [${warning.code}] ${warning.message}`,
+    }));
   await syncTranslationFiles(prepared, messages);
   if (!stats.files) {
     report?.({

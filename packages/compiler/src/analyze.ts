@@ -37,11 +37,28 @@ export function unwrap(path: NodePath): NodePath {
   return path;
 }
 
-export function literal(path: NodePath, seen = new Set<Binding>()): string | null {
+export function literal(path: NodePath): string | null {
+  const value = staticString(path, new Set());
+  return value === null ? null : normalizeMessage(value);
+}
+
+function staticString(path: NodePath, seen: Set<Binding>): string | null {
   path = unwrap(path);
-  if (path.isStringLiteral()) return normalizeMessage(path.node.value);
-  if (path.isTemplateLiteral() && !path.node.expressions.length) {
-    return normalizeMessage(path.node.quasis[0].value.cooked ?? '');
+  if (path.isStringLiteral()) return path.node.value;
+  if (path.isTemplateLiteral()) {
+    let value = path.node.quasis[0].value.cooked ?? '';
+    for (const [index, expression] of path.get('expressions').entries()) {
+      const part = staticString(expression, seen);
+      if (part === null) return null;
+      value += part + path.node.quasis[index + 1].value.cooked;
+    }
+    return value;
+  }
+  if (path.isBinaryExpression({ operator: '+' })) {
+    const left = staticString(path.get('left'), seen);
+    if (left === null) return null;
+    const right = staticString(path.get('right'), seen);
+    return right === null ? null : left + right;
   }
   if (path.isIdentifier()) {
     const binding = path.scope.getBinding(path.node.name);
@@ -49,7 +66,9 @@ export function literal(path: NodePath, seen = new Set<Binding>()): string | nul
     if (binding?.constant && binding.path.isVariableDeclarator() && !seen.has(binding)) {
       seen.add(binding);
 
-      return literal(binding.path.get('init') as NodePath, seen);
+      const value = staticString(binding.path.get('init') as NodePath, seen);
+      seen.delete(binding);
+      return value;
     }
   }
 
@@ -69,6 +88,7 @@ export function memberName(path: NodePath): string | null {
 }
 
 export function analyzer(imports = Object.keys(importMap)) {
+  const root: Scope = { context: null, notes: [] };
   const memo = new Map<Binding, Scope | null>();
   const scopedBindings = new Set<Binding>();
   const scopeCalls = new Set<NodePath>();
@@ -88,7 +108,7 @@ export function analyzer(imports = Object.keys(importMap)) {
         return declaration.isImportDeclaration() && imports.includes(declaration.node.source.value) &&
             (b.isIdentifier(imported) ? imported.name : imported.value) === 't' &&
             declaration.node.importKind !== 'type'
-          ? { context: null, notes: [] }
+          ? root
           : null;
       }
       if (binding.path.isVariableDeclarator()) {
@@ -117,18 +137,23 @@ export function analyzer(imports = Object.keys(importMap)) {
       if (
         binding?.path.isImportNamespaceSpecifier() && declaration?.isImportDeclaration() &&
         imports.includes(declaration.node.source.value)
-      ) return { context: null, notes: [] };
+      ) return root;
     }
     if (!path.isCallExpression()) return null;
 
     const callee = path.get('callee');
-    const method = memberName(callee);
-
-    if (!method || !['context', 'note', 'meta'].includes(method)) return null;
-
-    const parent = resolve((callee as NodePath<b.MemberExpression>).get('object'), visiting);
-
+    const member = memberName(callee);
+    let parent: Scope | null;
+    if (member && ['context', 'note', 'meta'].includes(member)) {
+      parent = resolve((callee as NodePath<b.MemberExpression>).get('object'), visiting);
+    } else {
+      if (callee.isMemberExpression()) return null;
+      parent = resolve(callee, visiting);
+      if (parent === root) return null;
+    }
     if (!parent) return null;
+    const method = member ?? 'context';
+
     if (path.node.arguments.length !== 1) throw new Error('[i18n] scope methods require one static argument');
 
     const argument = path.get('arguments.0') as NodePath;
@@ -141,7 +166,7 @@ export function analyzer(imports = Object.keys(importMap)) {
       return { ...parent, meta: evaluated.value };
     }
 
-    const value = literal(argument);
+    const value = staticString(argument, new Set());
 
     if (value === null) throw new Error('[i18n] ' + method + ' must be a static string');
 
@@ -150,10 +175,71 @@ export function analyzer(imports = Object.keys(importMap)) {
       : { ...parent, context: parent.context ? `${parent.context}.${value}` : value };
   };
 
-  return { resolve, scopedBindings, scopeCalls };
+  return { root, resolve, scopedBindings, scopeCalls };
 }
 
-export function collectMessages(code: string, filename: string, imports?: string[]): ExtractedMessage[] {
+export type ExtractionWarning = {
+  code: 'placeholder-only' | 'dynamic-message';
+  message: string;
+  line: number;
+  column: number;
+};
+
+function isDynamicSource(path: NodePath, seen = new Set<Binding>()): boolean {
+  if (path.isTSAsExpression() && b.isTSStringKeyword(path.node.typeAnnotation)) return true;
+  path = unwrap(path);
+  if (path.isTemplateLiteral() || path.isStringLiteral() || path.isBinaryExpression({ operator: '+' })) return true;
+  if (path.isCallExpression()) {
+    const callee = path.get('callee').resolve();
+    if (!callee.isFunction() || callee.node.async || callee.node.generator) return false;
+    const annotation = callee.node.returnType;
+    return b.isTSTypeAnnotation(annotation) && b.isTSStringKeyword(annotation.typeAnnotation);
+  }
+  if (path.isConditionalExpression()) {
+    return isDynamicSource(path.get('consequent'), seen) || isDynamicSource(path.get('alternate'), seen);
+  }
+  if (!path.isIdentifier()) return false;
+  const binding = path.scope.getBinding(path.node.name);
+  if (!binding) return true;
+  const annotation = binding.identifier.typeAnnotation;
+  if (b.isTSTypeAnnotation(annotation) && b.isTSStringKeyword(annotation.typeAnnotation)) return true;
+  if (!binding.path.isVariableDeclarator() || seen.has(binding)) return false;
+  seen.add(binding);
+  return isDynamicSource(binding.path.get('init') as NodePath, seen);
+}
+
+export function messageWarning(
+  argument: NodePath,
+  source: string | null,
+  method: string,
+): ExtractionWarning | undefined {
+  const start = argument.node?.loc?.start;
+  const location = { line: start?.line ?? 1, column: (start?.column ?? 0) + 1 };
+  if (source !== null && /^\s*\{\s*[\p{L}\p{N}_][\p{L}\p{N}\p{M}_-]*\s*\}\s*$/u.test(source)) {
+    return {
+      ...location,
+      code: 'placeholder-only',
+      message: `t.${method} message ${
+        JSON.stringify(source)
+      } contains only a placeholder. Consider rendering the value directly.`,
+    };
+  }
+  if (source === null && argument.node && isDynamicSource(argument)) {
+    return {
+      ...location,
+      code: 'dynamic-message',
+      message:
+        `t.${method} cannot extract this dynamic message. Use a static message with ICU parameters or pass a message descriptor.`,
+    };
+  }
+}
+
+export function collectMessages(
+  code: string,
+  filename: string,
+  imports?: string[],
+  onWarning?: (warning: ExtractionWarning) => void,
+): ExtractedMessage[] {
   const ast = parseSource(code, filename);
   const { resolve } = analyzer(imports);
   const messages: ExtractedMessage[] = [];
@@ -168,7 +254,12 @@ export function collectMessages(code: string, filename: string, imports?: string
 
       if (!scope) return;
 
-      const source = literal(path.get('arguments.0') as NodePath);
+      const argument = path.get('arguments.0') as NodePath;
+      const source = literal(argument);
+      if (onWarning) {
+        const warning = messageWarning(argument, source, method);
+        if (warning) onWarning(warning);
+      }
 
       if (source === null) {
         return;

@@ -105,7 +105,7 @@ for (const [name, action] of [['translate', translateAuto], ['update', update]] 
     });
 }
 
-program.command('lint')
+program.command('lint').alias('hint')
   .description('Check source messages, parameters, extraction drift, and translation catalogs without writing files')
   .option('--strict', 'Exit with a failure when warnings are reported')
   .action(async (options: { strict?: boolean; }) => {

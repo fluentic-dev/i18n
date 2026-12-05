@@ -1,0 +1,8 @@
+["{amount, number}","{amount, number}"]
+["{n, plural, one {One file} other {# files}}","{n, plural, one {Un fichier} other {# fichiers}}"]
+["Account","Compte"]
+["Created {day, date}","Créé le {day, date}"]
+["First{break}Second","Premier{break}Second"]
+["Hello {name}","Bonjour {name}"]
+["Open <link>settings</link>","Ouvrir les <link>paramètres</link>"]
+["settings.profile","Save changes","Enregistrer les modifications"]

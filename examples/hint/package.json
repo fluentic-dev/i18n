@@ -1,0 +1,22 @@
+{
+  "name": "@example/hint",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "hint": "cd cases/clean && fluentic-i18n -c ../../i18n.config.ts hint",
+    "hint:warnings": "cd cases/warnings && fluentic-i18n -c ../../i18n.config.ts hint",
+    "hint:errors": "cd cases/errors && fluentic-i18n -c ../../i18n.config.ts hint",
+    "hint:catalogs": "cd cases/catalogs && fluentic-i18n -c ../../i18n.config.ts hint",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fluentic/i18n": "workspace:*",
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@fluentic/i18n-cli": "workspace:*",
+    "@types/react": "^19.2.14"
+  }
+}

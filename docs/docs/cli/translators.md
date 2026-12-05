@@ -16,12 +16,12 @@ import { defineConfig } from '@fluentic/i18n-cli';
 import { createDeepLTranslator, createGoogleTranslator } from '@fluentic/i18n-cli/translators';
 
 export default defineConfig({
-  languages: { source: 'en', targets: ['fr', 'ga'] },
+  languages: { source: 'en', targets: ['fr', 'haw'] },
   translator: [createDeepLTranslator(), createGoogleTranslator()],
 });
 ```
 
-In this example DeepL handles its supported pairs and Google is the fallback. Provider order is significant.
+In this example DeepL handles French and Google handles Hawaiian. Provider order is significant.
 
 Automatic translation is optional. Omit both provider options to use the [manual workflow](./overview#3-understand-the-translation-files).
 
@@ -68,7 +68,20 @@ export default defineConfig({
 
 DeepL handles `fr` and `de`, Google handles `ja`, and neither translator accepts `vi`. When no translator accepts a pair, the CLI reports it and skips translation for that target.
 
-`allow` and `deny` match exact target language IDs, ignoring case (`pt` and `pt-BR` are distinct). Deny takes precedence. Omit `allow` to accept all languages supported by the wrapped translator except denied languages; an empty `allow` array accepts none. The wrapper preserves the original support check, batching, and tag handling, so it cannot enable a language pair rejected by the underlying translator. It also accepts plain translation callbacks.
+`allow` and `deny` match exact target language IDs, ignoring case (`pt` and `pt-BR` are distinct). Deny takes precedence. An empty `allow` array accepts no targets. By default, a target that passes the filter also has to pass the provider’s source-and-target support check.
+
+Use `force: true` when a service accepts a language pair ahead of the CLI’s bundled list. The wrapper applies `allow` and `deny` first, then skips the provider’s entire `support()` check for matching targets. Omitting `allow` with `force: true` accepts every target outside `deny`.
+
+```ts
+const deepl = createDeepLTranslator();
+const translators = [
+  filterTranslator(deepl, { allow: ['hr'], force: true }),
+  deepl,
+  createGoogleTranslator(),
+];
+```
+
+This order sends Croatian to DeepL for any source language. Other targets use ordinary DeepL selection and then Google as a fallback. A provider error follows the usual save-and-stop behavior.
 
 ## Implement a translator callback
 
@@ -151,7 +164,9 @@ When `tag: false`, the CLI separates tagged messages into text chunks before cal
 
 The built-in DeepL adapter sets `tag: true`, so the CLI sends whole messages, including tags. It does not set a DeepL tag-handling option or validate that returned tags and ICU syntax are preserved. Google Translate uses `tag: false` and requests plain-text translation. Chunk splitting preserves tag positions but does not parse ICU expressions; review messages combining tags with plurals or selects.
 
-Both adapters use batches of 50. Google defaults to the v2 endpoint and `GOOGLE_TRANSLATE_API_KEY`; DeepL defaults to the Free endpoint and `DEEPL_API_KEY`. Both accept `apiKey`, `apiKeyEnv`, and `endpoint`, or a factory receiving `{ env }`. See [provider setup](./overview#4-automatically-translate-missing-messages).
+The CLI checks bundled language lists locally before selecting a provider. Refresh the snapshots at release time from DeepL’s stable text-translation catalog (`GET /v3/languages?resource=translate_text`, using each entry’s source and target flags) and Google’s Cloud Translation Basic NMT languages, including documented aliases. DeepL’s optional `include=beta` exposes preview entries. Google’s Basic v2 language list has no beta-status field. [DeepL language discovery](https://developers.deepl.com/docs/languages/using-the-languages-api) · [Google Basic language discovery](https://docs.cloud.google.com/translate/docs/list-supported-languages#list_basic) · [Google NMT languages](https://docs.cloud.google.com/translate/docs/languages#nmt)
+
+Both adapters use batches of 50. Google defaults to the v2 endpoint and `GOOGLE_TRANSLATE_API_KEY`; DeepL defaults to the Free endpoint and `DEEPL_API_KEY`. Both accept `apiKey`, `apiKeyEnv`, `endpoint`, and `extraSupportedLanguages`, in an options object or a factory receiving `{ env }`. Extra language IDs extend both source and target support for that provider instance. Matching ignores case. DeepL also accepts `enableBetaLanguages` (default `false`) to include beta entries from the bundled snapshot, respecting their source and target flags. The December 2, 2026 snapshot contains zero beta-only entries. See [provider setup](./overview#4-automatically-translate-missing-messages).
 
 ## Retries and errors
 

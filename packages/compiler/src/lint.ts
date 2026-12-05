@@ -1,7 +1,16 @@
 import type { NodePath } from '@babel/traverse';
 import * as b from '@babel/types';
 import { type MessageFormatElement, parse, TYPE } from '@formatjs/icu-messageformat-parser';
-import { analyzer, type ExtractedMessage, literal, memberName, parseSource, traverse, unwrap } from './analyze';
+import {
+  analyzer,
+  type ExtractedMessage,
+  literal,
+  memberName,
+  messageWarning,
+  parseSource,
+  traverse,
+  unwrap,
+} from './analyze';
 
 export type MessageMatchRule = {
   match: 'exact' | 'contains';
@@ -101,6 +110,8 @@ export function lintSource(
           return;
         }
         const source = literal(args[0]);
+        const warning = messageWarning(args[0], source, method);
+        if (warning) diagnostics.push({ severity: 'warning', ...warning });
         if (source === null) {
           // Message APIs also accept descriptors (and JSX callbacks), not source strings.
           return;

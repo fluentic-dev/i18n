@@ -297,6 +297,10 @@ pnpm exec fluentic-i18n lint
 pnpm exec fluentic-i18n lint --strict
 ```
 
+`hint` is an alias for `lint`, including `hint --strict`. Both lint and extraction warn on a single bare ICU placeholder such as `t.msg('{name}', { name: String })`. Extraction keeps that message in the catalog. Both commands also warn when a recognized message call uses an unextractable string expression, such as a template with substitutions, concatenated text, or a string-typed parameter. Use a static ICU message such as `t.text('Hello {name}', { name })`. Descriptor references and JSX renderer callbacks are valid inputs. Extraction reports warnings with source locations on cached runs as well.
+
+From the repository root, run `pnpm --filter @example/hint test` for the runnable hint example suite, or `pnpm --filter @example/hint hint --strict` for its fully translated clean case.
+
 `lint` scans the configured source files without using or writing the extraction cache. It checks `meta.jsonl` and every target language's `manual.jsonl` and `auto.jsonl`, reports diagnostics with rule codes and locations, and summarizes translation coverage. It does not generate translations, invoke providers, or write catalogs. As with other commands, loading the config executes your config module.
 
 Errors include invalid source/ICU syntax, malformed catalog rows, duplicate identities, translations without metadata, conflicting source metadata, and incompatible translation structures. ICU comparison checks arguments, tags, formatting styles, select keys, plural type, offset, and exact-number cases, while allowing language-specific plural categories.

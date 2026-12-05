@@ -17,7 +17,7 @@ import { getSnapshot, hydrate } from '../../i18n/dist/hydration.js';
 import { t as dynamic } from '../../i18n/dist/index.js';
 import babel from '../dist/babel.mjs';
 import esbuild from '../dist/esbuild.mjs';
-import { collectMessages, compileCatalog, compileMessage, messageId, transform } from '../dist/index.mjs';
+import { collectMessages, compileCatalog, compileMessage, lintSource, messageId, transform } from '../dist/index.mjs';
 import withFluentic from '../dist/nextjs.mjs';
 import rollup from '../dist/rollup.mjs';
 import vite from '../dist/vite.mjs';
@@ -47,6 +47,42 @@ test('namespace imports, static constants and TS wrappers compile', () => {
     `import * as i from '@fluentic/i18n'; const c = (i.t.context('x') as typeof i.t); const S = 'Save'; export const message = c.msg(S);`;
   assert.equal(collectMessages(code, 'f.ts')[0].context, 'x');
   assert.doesNotMatch(transform(code, { filename: 'f.ts' }).code, /\.context\(/);
+});
+test('callable child contexts trace same-file strings through extraction, hint, compilation and runtime', () => {
+  const code = `import {t} from '@fluentic/i18n';
+    const first = 'account';
+    const prefix = 'act';
+    const part = prefix + 'ion';
+    const second = \`\${part}s\`;
+    const note = 'Button label';
+    const c = t.context(first);
+    const alias = c;
+    const c2 = alias(second);
+    const msg = c2.note(note).msg('Save');
+    c('unused');
+    c('panel')('footer').text('Cancel');
+    c2.jsx(() => 'Rendered');
+    { const second = 'other'; c(second).jsx('Help'); }`;
+  const records = collectMessages(code, 'scope.ts');
+  const lint = lintSource(code, 'scope.ts');
+  assert.deepEqual(lint.diagnostics, []);
+  assert.deepEqual(lint.messages, records);
+  assert.deepEqual(records.map((r) => [r.context, r.source, r.notes]), [
+    ['account.actions', 'Save', ['Button label']],
+    ['account.panel.footer', 'Cancel', []],
+    ['account.other', 'Help', []],
+  ]);
+  const compiled = transform(code, { filename: 'scope.ts' }).code;
+  for (const record of records) assert.ok(compiled.includes(messageId(record.context, record.source)));
+  assert.doesNotMatch(compiled, /\.context\(|\b(?:alias|c2|c)\b/);
+  const msg = dynamic.context('account')('actions').note('Button label').msg('Save');
+  assert.deepEqual(msg, dynamic.context('account.actions').note('Button label').msg('Save'));
+  for (const declaration of ["import {part} from './other'", "let part = 'x'; part = next()"]) {
+    const invalid = `import {t} from '@fluentic/i18n'; ${declaration}; const c=t.context('menu'); c(part).text('Hi');`;
+    assert.throws(() => collectMessages(invalid, 'scope.ts'), /context must be a static string/);
+    assert.throws(() => transform(invalid), /context must be a static string/);
+    assert.equal(lintSource(invalid, 'scope.ts').diagnostics[0].code, 'extraction');
+  }
 });
 test('source line wrapping is normalized while explicit breaks remain semantic', () => {
   const code = `import {t} from '@fluentic/i18n'; t.text(\`\n  First line\n  second line{break}\n  third line\n\`);`;

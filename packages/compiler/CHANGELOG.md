@@ -1,5 +1,17 @@
 # @fluentic/i18n-compiler
 
+## 0.1.0-beta.8
+
+### Minor Changes
+
+- Call a scoped translator with a same-file static string to append a child context. Extract, lint, and compile messages through these chains and resolve static string concatenations and interpolations.
+
+### Patch Changes
+
+- Report single-placeholder messages and unextractable dynamic message strings in lint and extraction, including cached extraction runs. Add `hint` as an alias for `lint`.
+- Updated dependencies
+  - @fluentic/i18n@0.1.0-beta.8
+
 ## 0.1.0-beta.7
 
 ### Patch Changes

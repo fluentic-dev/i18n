@@ -24,15 +24,18 @@ export function defineTranslator(options: TranslatorOptions): DefinedTranslator 
 }
 
 export type TranslatorFilterOptions = {
-  /** Target language IDs to allow. Omit to allow all languages supported by the translator. */
+  /** Target language IDs to allow. Omit to match every target outside the deny list. */
   allow?: readonly string[];
   /** Target language IDs to deny. Takes precedence over allow. */
   deny?: readonly string[];
+  /** Skip the wrapped translator's support check for targets that pass this filter. */
+  force?: boolean;
 };
 
 /** Restrict a translator's supported target languages using case-insensitive, exact IDs. */
 export function filterTranslator(translator: Translator, options: TranslatorFilterOptions): DefinedTranslator {
   const provider: TranslatorOptions = typeof translator === 'function' ? { translate: translator } : translator;
+  const force = options.force === true;
   const allow = options.allow && new Set(options.allow.map((id) => id.toLowerCase()));
   const deny = new Set(options.deny?.map((id) => id.toLowerCase()));
 
@@ -41,6 +44,7 @@ export function filterTranslator(translator: Translator, options: TranslatorFilt
     support: (request) => {
       const target = request.targetLanguageId.toLowerCase();
       if ((allow && !allow.has(target)) || deny.has(target)) return false;
+      if (force) return true;
       return provider.support ? provider.support(request) : true;
     },
   });

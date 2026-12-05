@@ -42,10 +42,12 @@ export type MessageFactory = MessageDescriptorSchema & {
   ): MessageDescriptor<Text, NoInfer<Schema>>;
 };
 
+type ScopedMessageApi<JsxOutput = unknown> = MessageApi<JsxOutput> & ((name: string) => ScopedMessageApi<JsxOutput>);
+
 export type MessageApi<JsxOutput = unknown> = {
-  context(name: string): MessageApi<JsxOutput>;
-  note(note: string): MessageApi<JsxOutput>;
-  meta(meta: MessageMeta): MessageApi<JsxOutput>;
+  context(name: string): ScopedMessageApi<JsxOutput>;
+  note(note: string): ScopedMessageApi<JsxOutput>;
+  meta(meta: MessageMeta): ScopedMessageApi<JsxOutput>;
   msg: MessageFactory;
   text: TextRenderer;
   jsx: JsxRenderer<JsxOutput> & MessageJsxSchema;
@@ -74,8 +76,8 @@ export type TApi<JsxOutput = unknown, TagValue = unknown> = MessageApi<JsxOutput
 };
 
 export function createT({ getText, getJsx }: Formatting): TApi<I18nJsxOutput, I18nTagValue> {
-  const createScope = (scope: MessageScope): MessageApi => {
-    return {
+  const createScope = (scope: MessageScope): ScopedMessageApi => {
+    const methods = {
       context(name) {
         return createScope({ ...scope, context: scope.context ? `${scope.context}.${name}` : name });
       },
@@ -99,6 +101,7 @@ export function createT({ getText, getJsx }: Formatting): TApi<I18nJsxOutput, I1
         return getJsx(toFormatOptions(message, params, scope));
       }),
     } as MessageApi;
+    return Object.assign((name: string) => methods.context(name), methods);
   };
 
   const createDescriptor = <const Text extends string, const Schema extends MessageSchema | undefined>(
@@ -125,7 +128,7 @@ export function createT({ getText, getJsx }: Formatting): TApi<I18nJsxOutput, I1
 
   const rootScope = createScope({ context: null, notes: [] });
 
-  return Object.assign(rootScope, {
+  return Object.assign({ ...rootScope }, {
     clone: cloneMessage,
     params<Params extends MessageParams>(params?: Params | null) {
       return params ?? {};
