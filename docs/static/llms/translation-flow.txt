@@ -1,5 +1,7 @@
 # Extraction and translation workflow
 
+The optional top-level `meta` field on `defineConfig` accepts any JSON value. For example, a project script that imports the config can read `meta: { team: 'localization' }`. The CLI ignores this field during extraction, translation, linting and merge. It does not copy it into `translations/meta.jsonl` or send it to providers. To attach context to individual messages, use message-level notes or metadata.
+
 ## Generated layout
 
 With `output: 'i18n'`:
@@ -83,19 +85,31 @@ The command refuses unresolved markers or invalid records and regenerates config
 
 ## Provider and converter imports
 
-Core helpers and all shared types belong to `@fluentic/i18n-cli`. Concrete providers and built-in converter objects belong to subpaths:
+Core helpers and shared provider types belong to `@fluentic/i18n-cli`. Concrete providers and built-in converter factories belong to subpaths:
 
 ```ts
-import { defineConfig, defineTranslator, filterTranslator } from '@fluentic/i18n-cli';
+import { defineConfig, defineConverter, defineTranslator, filterTranslator } from '@fluentic/i18n-cli';
 import { createGoogleTranslator, createDeepLTranslator } from '@fluentic/i18n-cli/translators';
-import { jsonConverter, csvConverter, xliffConverter } from '@fluentic/i18n-cli/converters';
+import { createJsonConverter, createCsvConverter, createXliffConverter, createHandoffConverter } from '@fluentic/i18n-cli/converters';
 ```
 
 The provider aliases `googleTranslate` and `deeplTranslate` are removed. `filterTranslator(provider, { allow, deny, force })` restricts target IDs. Set `force: true` with an allow list to bypass the provider's support check for allowed targets. Matching ignores case; deny takes precedence.
 
+## Automatic translation formats
+
+Set `translator` or `getTranslator` at the root of `defineConfig`. Use `translation: { batch: 30, concurrency: 2, plural: true }` for project overrides. Each supplied field replaces its provider setting, including the entire `plural` object. Use `plural: false` to keep the source categories or `plural: { expand: false }` to remove unsupported categories only. Raw ICU mode defaults to no adaptation.
+
+Use `defineTranslator({ xml, translate })`. The top-level `tag` option was removed in beta.10. Omit `xml` or set it to `false` for literal text chunks (Google). Use `xml: true` for a whole protected XML document per message. Both `xml.tag` and `xml.icu` accept a `TranslatorXmlConverter`, either a string transform or an object with `encode` and optional `decode`. Use `({ render }) => render({ tag: 'var' })` to customize the element while core handles IDs and children. Use `example: ({ node, defaultValue }) => defaultValue` to keep the default temporary placeholder text or omit the callback entirely. `@fluentic/i18n-cli/utils` exports the XML and ICU helpers, converter types and factories including `createXmlToXmlConverter`, `createIcuToXmlConverter`, `createContextualIcuToXmlConverter` (used by DeepL) and `createRawIcuConverter`. For original source passthrough use `xml: { enabled: false, icu: createRawIcuConverter() }`. Protected XML and literal mode use both source and target plural rules to select branch wording. The contextual converter supplies locale-specific sample counts for `#`. Preview and reverse conversion with `prepareXmlMessage` or `prepareXmlDocument`. Core owns each message's mapping, restores nested syntax and validates results before saving them to `auto.jsonl`. Existing translations are skipped.
+
 ## Exchange and handoff
 
-Built-in formats are `json`, `csv`, `xliff`, and `handoff`. They require no config.convert entry. A custom converter with the same name overrides the built-in.
+Use `converter` for one converter or an array. Import `defineConverter` from `@fluentic/i18n-cli` for custom formats. Import `createJsonConverter`, `createCsvConverter`, `createXliffConverter` and `createHandoffConverter` from `@fluentic/i18n-cli/converters` to configure built-ins.
+
+Export uses `translation.plural` by default. Set `plural` on a converter to override it for that format. A command-line `--plural` or `--no-plural` flag takes precedence for one export. The programmatic equivalent is `exportTranslations(config, 'csv', undefined, { plural: false })`. Each override replaces the whole plural setting. With no setting, adaptation is enabled.
+
+When a target needs different plural branches, the CLI adds a translation template alongside the unchanged source and translation. JSON and custom converters receive `item.template`, CSV gets a `template` column, XLIFF gets a note marked `from="fluentic-template"`, and handoff adds `templates[languageId]` to the message in `context.json`. These are suggestions in the source language. Edit the translation field or handoff output. Built-in importers ignore template text.
+
+Built-in formats are `json`, `csv`, `xliff`, and `handoff`. They require no config.converter entry. A custom converter with the same name overrides the built-in.
 
 ```sh
 pnpm i18n export handoff
@@ -111,6 +125,8 @@ Commands use colored status tags, aligned details, elapsed times, and paths rela
 
 
 ## Read-only lint checks
+
+For a source exception use i18n-ignore-next-line, i18n-ignore-line, or i18n-ignore-file in a // or /* ... */ comment. Place file directives before statements and imports. List diagnostic codes separated by commas and optionally explain after --. Ignoring does not affect extraction. Invalid or unused suppressions fail strict mode. See https://fluenticstack.com/i18n/docs/cli/lint#ignore-comments
 
 Run `pnpm exec fluentic-i18n lint --config i18n.config.ts` (`hint` is an alias for `lint`) to scan current sources and validate meta/manual/auto catalogs without updating files or calling translation providers. Use `--strict` to fail on warnings as well as errors. Coverage is informational; incomplete translation coverage is allowed. Generated merged catalogs and translation quality are not validated.
 

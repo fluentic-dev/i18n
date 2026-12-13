@@ -16,6 +16,51 @@ pnpm exec fluentic-i18n lint --config i18n.config.ts
 
 The command reads the configured sources, `meta.jsonl`, and each target language's `manual.jsonl` and `auto.jsonl`. It does not write catalogs, read or update extraction caches, or call translation providers. Loading your config still executes its module and configured rules.
 
+## Ignore comments
+
+Use `//` or `/* ... */` in JavaScript and TypeScript. Inside JSX children, use `{/* ... */}`. Both `lint` and `hint` recognize these directives, including in strict mode.
+
+| Directive               | Scope                                                                                              |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `i18n-ignore-next-line` | The physical line immediately after the comment ends, including a blank line if one follows        |
+| `i18n-ignore-line`      | The line where the comment starts                                                                  |
+| `i18n-ignore-file`      | The entire source file. Place it before imports, statements, and directives such as `'use client'` |
+
+Use the diagnostic code printed by `hint`. Separate multiple codes with commas. Add an optional explanation after `--`. Omitting the codes suppresses every eligible source diagnostic in scope.
+
+```ts
+/* i18n-ignore-file placeholder-only -- Generated labels */
+import { t } from '@fluentic/i18n';
+
+// i18n-ignore-next-line missing-schema -- The caller supplies the name
+const greeting = t.msg('Hello {name}');
+
+const label = t.msg('{title}'); // i18n-ignore-line missing-schema
+```
+
+For a multiline call, target the line in the diagnostic. For example, matcher capture diagnostics point at the descriptor.
+
+```ts
+const rules = Matcher.items([
+  [
+    /* i18n-ignore-next-line unused-capture -- Keep the request ID out of the displayed message */
+    t.msg('Invalid credentials.'),
+    'Invalid credentials. Request ID: {requestId}',
+  ],
+]);
+```
+
+```tsx
+<div>
+  {/* i18n-ignore-next-line placeholder-only, missing-schema */}
+  {t.text(t.msg('{name}'), { name })}
+</div>;
+```
+
+A code that suppresses nothing produces an `unused-ignore` warning. A malformed code list or a late file directive produces `invalid-ignore`. Both warnings fail `--strict`.
+
+Comments filter source diagnostics only. They leave extraction, compilation, and catalog checks unchanged. They cannot silence parsing or extraction failures, failed parameter check callbacks, ignore directive warnings, project wording rules, or metadata conflicts. A warning suppressed in `hint` can still appear in `extract`.
+
 ## Configure lint in your project
 
 Use the `lint` field in `defineConfig()` to enforce your team's wording rules and control parameter checks. No plugin is required.
@@ -129,7 +174,12 @@ pnpm exec fluentic-i18n lint --strict
 | `invalid-icu`          | Error    | Malformed ICU syntax in source text or a catalog's source or translation.                                                                 |
 | `missing-param`        | Error    | A required rendering param or rich-text handler is missing, or a required value is explicitly `undefined`.                                |
 | `param-type`           | Error    | An obviously incompatible literal for a number/date argument, or JSX passed to `t.text()`.                                                |
-| `missing-schema`       | Warning  | A `t.msg()` descriptor omits a schema entry for a message argument. Tag-only handlers may be supplied at render time.                     |
+| `unused-ignore`        | Warning  | An ignore directive or a listed code matched no diagnostics.                                                                              |
+| `invalid-ignore`       | Warning  | An ignore code list is malformed or a file directive follows code.                                                                        |
+| `missing-capture`      | Error    | A static matcher pattern omits a required target placeholder.                                                                             |
+| `unused-capture`       | Warning  | A matcher capture is absent from the target message.                                                                                      |
+| `duplicate-pattern`    | Warning  | A matcher repeats a static pattern in the same group.                                                                                     |
+| `missing-schema`       | Warning  | A descriptor omits a schema entry. Inline matcher captures and tag-only handlers are exempt.                                              |
 | `schema-type`          | Warning  | A schema marker does not match the ICU argument type, such as `String` for a plural count.                                                |
 | `invalid-schema`       | Error    | A literal value or JSX element is used where a schema marker is required.                                                                 |
 | `schema-as-value`      | Error    | A constructor or `t.msg`/`t.jsx` marker is passed as a rendering value.                                                                   |
@@ -231,6 +281,8 @@ t.jsx('Open {link}', { link: <a href='/guide'>the guide</a> });
 This catches visibly incompatible literals. It does not infer every variable's runtime type.
 
 #### `missing-schema`: declare a descriptor's required params
+
+[Matcher rules](../learn/matcher#check-matcher-rules) supply string captures automatically. Use `Matcher.items([[t.msg('Hello {name}')]])` for a reusable group. The following examples apply to descriptors declared outside a matcher.
 
 ```tsx title="Before"
 t.msg('Hello {name}');

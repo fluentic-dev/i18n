@@ -13,6 +13,8 @@ import {
   unwrap,
 } from './analyze';
 
+import { applyLintComments } from './lint-comments';
+
 export type MessageMatchRule = {
   match: 'exact' | 'contains';
   terms: string | string[];
@@ -275,5 +277,5 @@ export function lintSource(
       }
     },
   });
-  return { messages, diagnostics };
+  return { messages, diagnostics: applyLintComments(ast, diagnostics) };
 }

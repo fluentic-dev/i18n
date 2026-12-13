@@ -181,6 +181,16 @@ test('CLI lint fails for errors, optionally fails for warnings, and reports summ
   assert.match(result.stderr, /missing-schema/);
   assert.match(result.stdout, /0 errors · 1 warnings/);
   assert.equal(run('--strict').status, 1);
+  const app = path.join(f.root, 'src/app.tsx');
+  const source = await readFile(app, 'utf8');
+  await writeFile(app, '// i18n-ignore-file missing-schema\n' + source);
+  const hint = spawnSync(process.execPath, [bin, '-c', configFile, 'hint', '--strict'], { encoding: 'utf8' });
+  assert.equal(hint.status, 0, hint.stderr);
+  assert.match(hint.stdout, /0 errors · 0 warnings/);
+  await writeFile(app, '/* i18n-ignore-file missing-schema, unused-param */\n' + source);
+  const stale = run('--strict');
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /unused-ignore/);
   await writeFile(path.join(f.root, 'src/app.tsx'), `import {t} from '@fluentic/i18n'; t.jsx('Hello {name}');`);
   result = run();
   assert.equal(result.status, 1);

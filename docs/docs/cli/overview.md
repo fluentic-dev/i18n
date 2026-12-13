@@ -294,6 +294,8 @@ Programmatic APIs still reject with errors so callers can handle them. Reporter 
 
 ## Read-only lint checks
 
+Use [ignore comments](./lint#ignore-comments) for exceptions on one line or in one source file.
+
 Use [`lint`](./lint) to check source messages and translation catalogs for errors and inconsistencies. The reference lists every supported diagnostic kind and its severity, with examples and fixes. Use [project lint configuration](./lint#configure-lint-in-your-project) to add custom wording rules and control which parameter checks run.
 
 ```sh
