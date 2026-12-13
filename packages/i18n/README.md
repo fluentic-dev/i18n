@@ -28,3 +28,19 @@ Only that wrapper reruns when the language changes. Use `I18nState.use()` instea
 The default runtime uses cached `intl-messageformat`. Install the separate Node-only `@fluentic/i18n-compiler` package, set `compiled: true` or `compiled: { hashLength: 8 }` for the CLI, and add its `/vite`, `/rollup`, `/esbuild`, `/webpack`, `/babel`, or `/nextjs` integration. Adding a compiler integration always compiles source; its only compilation option is `hashLength`, which defaults to the value in shared CLI config. Compiled merged catalogs start with `{"compiled":true}` followed by short base64url-keyed compact messages.
 
 See [platforms](../../docs/docs/runtime/platforms.md), [compiler](../../docs/docs/runtime/compilation.md), [API](../../docs/docs/api.md), and the projects under `examples/`.
+
+## Match backend messages
+
+```ts
+import { t } from '@fluentic/i18n';
+import { Matcher } from '@fluentic/i18n/matcher';
+
+const match = Matcher.create([
+  [t.msg('Hello {name}')],
+  [t.msg('Your session has expired.'), 'INVALID_TOKEN', 'TOKEN_EXPIRED'],
+]);
+const input = 'Hello Ada';
+const label = t.try(t.text, match(input) ?? input);
+```
+
+See [Match backend messages](https://fluenticstack.com/i18n/docs/learn/matcher) for literal matching, named captures, reusable rules, and compiled messages.

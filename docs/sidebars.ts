@@ -17,7 +17,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Message syntax',
       collapsible: false,
-      items: ['learn/icu', 'learn/tags', 'learn/metadata'],
+      items: ['learn/icu', 'learn/tags', 'learn/metadata', 'learn/matcher'],
     },
     {
       type: 'category',

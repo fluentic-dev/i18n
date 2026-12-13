@@ -1,4 +1,6 @@
 import React from 'react';
+import { t as dynamic } from '../src/index';
+import { Matcher } from '../src/matcher';
 import '../src/react';
 import { type CompiledPayload, t } from '../src/compiled';
 const descriptor = t.msg(['id', ['Hello ', [0, 'name']]], { name: String });
@@ -72,3 +74,22 @@ t.try(t.text, richLayout, { layout: 1 });
 t.text(richLayout, { layout });
 // @ts-expect-error The compiled binding cannot store JSX elements.
 t.msg(richLayout, { layout });
+
+const rules = Matcher.items([[descriptor], [descriptor, 'Hi {name}', /^(?<name>.+)$/]]);
+const matched = Matcher.create(rules)('Hi Ada');
+if (matched) {
+  t.text(matched);
+  t.jsx(matched);
+}
+t.try(t.text, matched ?? 'fallback');
+
+const matching = Matcher.create([
+  [dynamic.msg('Hello {name}')],
+  [dynamic.msg('Welcome {name}'), 'Hi {name}', 'Hey {name}'],
+  [dynamic.msg('{name}: {count}', { count: Number }), '{name}: {count}'],
+]);
+const rendered: string = dynamic.try(dynamic.text, matching('Hello Ada') ?? 'unknown');
+// @ts-expect-error The descriptor must come first.
+Matcher.create([['OK', descriptor]]);
+// @ts-expect-error Alternatives go in the same tuple.
+Matcher.items([[descriptor, ['OK', 'Yes']]]);

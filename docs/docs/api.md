@@ -58,6 +58,16 @@ function Metric() {
 
 Descriptors are opaque: unique-symbol type markers retain the original message literal and param types for inference, while runtime fields stay internal. Use `isMessageDescriptor()` to identify them and `t.clone()` to copy them rather than reading fields or spreading descriptor objects. Render-time values may be real values or language-aware callbacks. See [formats and dynamic values](./learn/formatting).
 
+## Match external messages
+
+Import `Matcher` from `@fluentic/i18n/matcher`. See [Match backend messages](./learn/matcher) for examples, pattern syntax, and fallback handling.
+
+| API                               | Behavior                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------- |
+| `Matcher.items(rules)`            | Declare reusable typed rules with matcher-aware hints                      |
+| `Matcher.create(rules)`           | Create a resolver that returns a bound descriptor or `null`                |
+| `Matcher.extract(pattern, input)` | Return named string captures, `{}` for a match without captures, or `null` |
+
 ## Language and catalogs
 
 Import management from `@fluentic/i18n-web` or `@fluentic/i18n-rn`. Next.js has request-oriented APIs described below. `defineTranslationLoader` also remains available from the universal core.

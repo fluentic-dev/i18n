@@ -5,6 +5,7 @@ export default defineConfig({
     compiled: 'src/compiled.ts',
     'compiler-support': 'src/compiler-support.ts',
     hydration: 'src/hydration.ts',
+    matcher: 'src/matcher.ts',
     index: 'src/index.ts',
     adapter: 'src/adapter.ts',
     react: 'src/react.ts',

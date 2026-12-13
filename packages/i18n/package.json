@@ -1,6 +1,6 @@
 {
   "name": "@fluentic/i18n",
-  "version": "0.1.0-beta.10",
+  "version": "0.1.0-beta.11",
   "description": "Framework-independent internationalization primitives for Fluentic applications.",
   "license": "MIT",
   "repository": {
@@ -32,6 +32,11 @@
       "types": "./dist/core/index.d.ts",
       "import": "./dist/core/index.js",
       "default": "./dist/core/index.js"
+    },
+    "./matcher": {
+      "types": "./dist/matcher.d.ts",
+      "import": "./dist/matcher.js",
+      "default": "./dist/matcher.js"
     },
     "./adapter": {
       "types": "./dist/adapter.d.ts",

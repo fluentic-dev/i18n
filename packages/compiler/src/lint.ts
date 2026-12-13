@@ -12,8 +12,8 @@ import {
   traverse,
   unwrap,
 } from './analyze';
-
 import { applyLintComments } from './lint-comments';
+import { matcherCaptures } from './matcher-lint';
 
 export type MessageMatchRule = {
   match: 'exact' | 'contains';
@@ -88,6 +88,7 @@ export function lintSource(
 ) {
   const diagnostics: SourceDiagnostic[] = [];
   const messages: ExtractedMessage[] = [];
+  const matcherPatterns = new Map<object, Set<string>>();
   const ast = parseSource(code, filename);
   const { resolve } = analyzer(imports);
   traverse(ast, {
@@ -166,6 +167,23 @@ export function lintSource(
             return;
           }
           requirements.delete('break'); // Supplied by the runtime.
+          const captures = method === 'msg'
+            ? matcherCaptures(path, source, matcherPatterns, (pattern) => {
+              diagnostic('warning', 'duplicate-pattern', 'Duplicate matcher pattern ' + JSON.stringify(pattern) + '.');
+            })
+            : undefined;
+          if (captures) {
+            for (const name of requirements.keys()) {
+              if (captures.some((names) => !names.includes(name))) {
+                diagnostic('error', 'missing-capture', 'Matcher pattern must capture "' + name + '".');
+              }
+            }
+            for (const name of new Set(captures.flat())) {
+              if (!requirements.has(name)) {
+                diagnostic('warning', 'unused-capture', 'Unused matcher capture "' + name + '".');
+              }
+            }
+          }
           const argument = args[1] ? unwrap(args[1]) : undefined;
           const absent = !argument?.node || argument.isNullLiteral() ||
             (argument.isIdentifier({ name: 'undefined' }) && !argument.scope.getBinding('undefined'));
@@ -194,6 +212,7 @@ export function lintSource(
           for (const [name, kinds] of requirements) {
             const value = properties.get(name);
             if (!value) {
+              if (captures !== undefined) continue;
               // Tag handlers may also be supplied at render time.
               if (method === 'msg' && kinds.size === 1 && kinds.has('tag')) continue;
               if (!unknownKeys) {

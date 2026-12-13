@@ -25,6 +25,7 @@
     "descriptor-parameter-completions",
     "direct-conditional-messages",
     "environment-translator",
+    "external-message-matcher",
     "extraction-warnings",
     "filter-translator",
     "first-public-beta",

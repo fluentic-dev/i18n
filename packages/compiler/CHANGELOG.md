@@ -1,5 +1,16 @@
 # @fluentic/i18n-compiler
 
+## 0.1.0-beta.11
+
+### Minor Changes
+
+- Add the optional `@fluentic/i18n/matcher` entry point for matching external strings to bound message descriptors. Teach hint to check matcher captures and allow inferred string parameters.
+
+### Patch Changes
+
+- Updated dependencies
+  - @fluentic/i18n@0.1.0-beta.11
+
 ## 0.1.0-beta.10
 
 ### Patch Changes
