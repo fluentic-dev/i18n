@@ -11,6 +11,7 @@ import type { Reporter } from './events';
 import { noSymlinks } from './exchange-paths';
 import { hashText } from './hash';
 import { getPaths, readMeta, readRecords, recordId, writeJson, writeMeta, writeRecords } from './store';
+import { prepareMessage } from './translation-message';
 import type {
   DefinedTranslator,
   ExchangeOptions,
@@ -309,8 +310,8 @@ async function selectTranslator(
 
 function normalizeTranslator(translator: Translator): DefinedTranslator {
   return typeof translator === 'function'
-    ? { translate: translator, batch: 50, tag: false }
-    : { ...translator, batch: translator.batch ?? 50, tag: translator.tag ?? false };
+    ? { translate: translator, batch: 50, xml: false }
+    : { ...translator, batch: translator.batch ?? 50, xml: translator.xml ?? false };
 }
 
 async function translateLanguage(
@@ -321,11 +322,40 @@ async function translateLanguage(
   report?: Reporter,
   concurrency = translator.concurrency === undefined ? 1 : translator.concurrency,
 ) {
-  const split = translator.tag ? null : splitTaggedItems(request.items);
-  const batches = chunk(split?.items ?? request.items, translator.batch);
-  const source = new Map(request.items.map((item) => [item.id, item]));
   const translated = new Map<string, TranslationRecord>();
-  const parts = new Map<string, string>();
+  const items: TranslationItem[] = [];
+  const enabled = typeof translator.xml === 'boolean' ? translator.xml : translator.xml.enabled !== false;
+  const collectors = new Map<string, (value: string) => void>();
+  for (const original of request.items) {
+    const { chunks, restore } = prepareMessage(original.source, request.targetLanguageId, translator.xml);
+    const values: string[] = [];
+    let remaining = chunks.length;
+    function finish() {
+      try {
+        const translation = restore(values);
+        if (translation) translated.set(original.id, { ...original, translation, origin: 'auto' });
+      } catch (error) {
+        throw contextualError(`Invalid automatic translation of ${JSON.stringify(original.source)}`, error);
+      }
+    }
+    if (!remaining) finish();
+    chunks.forEach((source, chunkIndex) => {
+      const chunked = !enabled && (chunks.length > 1 || source !== original.source);
+      const id = chunked ? original.id + '#chunk-' + chunkIndex : original.id;
+      items.push({
+        ...original,
+        id,
+        source,
+        ...(chunked &&
+          { originalSource: original.source, originalId: original.id, chunkIndex, chunkCount: chunks.length }),
+      });
+      collectors.set(id, (value) => {
+        values[chunkIndex] = value;
+        if (--remaining === 0) finish();
+      });
+    });
+  }
+  const batches = chunk(items, translator.batch);
   const threshold = Math.min(10, Math.ceil(request.items.length / 100));
   let saved = 0;
   let lastSave = performance.now();
@@ -365,21 +395,8 @@ async function translateLanguage(
   function collect(batch: TranslationItem[], results: TranslationResult[]) {
     const byId = new Map(results.map((item) => [item.id, item.translation]));
     for (const item of batch) {
-      let value = byId.get(item.id);
-      if (value === undefined) continue;
-      const id = item.originalId ?? item.id;
-      const chunks = split?.chunks.get(id);
-      if (chunks) {
-        parts.set(item.id, value);
-        if (!chunks.every((chunk) => parts.has(chunk.item.id))) continue;
-        const text = splitTagParts(source.get(id)!.source);
-        for (const chunk of chunks) {
-          text[chunk.textIndex].value = parts.get(chunk.item.id)!;
-          parts.delete(chunk.item.id);
-        }
-        value = text.map((part) => part.value).join('');
-      }
-      if (value) translated.set(id, { ...source.get(id)!, translation: value, origin: 'auto' });
+      const value = byId.get(item.id);
+      if (value?.trim()) collectors.get(item.id)!(value);
     }
   }
 
@@ -446,47 +463,6 @@ function chunk<T>(items: T[], batch: number | false): T[][] {
   const result: T[][] = [];
   for (let index = 0; index < items.length; index += size) result.push(items.slice(index, index + size));
   return result;
-}
-
-type TagChunk = { item: TranslationItem; textIndex: number; };
-
-function splitTaggedItems(items: MessageRecord[]): { items: TranslationItem[]; chunks: Map<string, TagChunk[]>; } {
-  const translatedItems: TranslationItem[] = [];
-  const chunks = new Map<string, TagChunk[]>();
-  for (const item of items) {
-    const parts = splitTagParts(item.source);
-    const textParts = parts.filter((part): part is { type: 'text'; value: string; } =>
-      part.type === 'text' && part.value.trim().length > 0
-    );
-    const hasTag = parts.some((part) => part.type === 'tag');
-    if (!hasTag || textParts.length === 0) {
-      translatedItems.push(item);
-      continue;
-    }
-    const itemChunks: TagChunk[] = [];
-    for (const [chunkIndex, part] of textParts.entries()) {
-      const chunkItem: TranslationItem = {
-        ...item,
-        id: item.id + '#chunk-' + chunkIndex,
-        source: part.value,
-        originalSource: item.source,
-        originalId: item.id,
-        chunkIndex,
-        chunkCount: textParts.length,
-      };
-      translatedItems.push(chunkItem);
-      itemChunks.push({ item: chunkItem, textIndex: parts.indexOf(part) });
-    }
-    chunks.set(item.id, itemChunks);
-  }
-  return { items: translatedItems, chunks };
-}
-
-function splitTagParts(source: string): Array<{ type: 'tag' | 'text'; value: string; }> {
-  return source.split(/(<\/?[A-Za-z][\w.-]*(?:\s[^>]*)?>)/g).filter(Boolean).map((value) => ({
-    type: /^<\/?[A-Za-z]/.test(value) ? 'tag' : 'text',
-    value,
-  }));
 }
 
 export async function update(config: I18nConfig, report?: Reporter, concurrency?: number): Promise<void> {

@@ -1,5 +1,12 @@
 # @fluentic/i18n-compiler
 
+## 0.1.0-beta.10
+
+### Patch Changes
+
+- Warn on string-valued local object lookups in hint and extract while preserving descriptor maps. Avoid false dynamic-message warnings from global undefined fallbacks, inspect logical fallbacks, and invalidate cached extraction diagnostics.
+  - @fluentic/i18n@0.1.0-beta.10
+
 ## 0.1.0-beta.9
 
 ### Patch Changes

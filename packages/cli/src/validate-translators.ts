@@ -1,3 +1,4 @@
+import { validateXml } from './translator-xml';
 import type { Translator } from './types';
 
 export function validateTranslators(configured: Translator | Translator[] | undefined, name: string): void {
@@ -26,6 +27,6 @@ export function validateTranslators(configured: Translator | Translator[] | unde
     ) {
       fail(`${field}.concurrency`, 'must be a positive integer');
     }
-    if (provider.tag !== undefined && typeof provider.tag !== 'boolean') fail(`${field}.tag`, 'must be a boolean');
+    validateXml(provider, field);
   }
 }

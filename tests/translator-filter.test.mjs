@@ -120,7 +120,7 @@ test('filterTranslator preserves async support, request data, batching, tags, an
   const translate = () => [];
   const provider = defineTranslator({
     batch: false,
-    tag: true,
+    xml: true,
     translate,
     support: async (input) => {
       seen.push(input);
@@ -135,14 +135,14 @@ test('filterTranslator preserves async support, request data, batching, tags, an
   assert.equal(await filtered.support(request('de')), false);
   assert.equal(seen.length, 2);
   assert.equal(filtered.batch, false);
-  assert.equal(filtered.tag, true);
+  assert.equal(filtered.xml, true);
   assert.equal(filtered.translate, translate);
   assert.equal(Object.isFrozen(filtered), true);
   const callback = filterTranslator(translate, { allow: ['fr'] });
   assert.equal(await callback.support(input), true);
   assert.equal(callback.translate, translate);
   assert.equal(callback.batch, 50);
-  assert.equal(callback.tag, false);
+  assert.equal(callback.xml, false);
 });
 
 test('filtered translators fall through in CLI order and report targets accepted by none', async () => {

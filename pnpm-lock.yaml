@@ -349,6 +349,9 @@ importers:
       '@fluentic/i18n-compiler':
         specifier: workspace:*
         version: link:../compiler
+      '@formatjs/icu-messageformat-parser':
+        specifier: 2.11.4
+        version: 2.11.4
       '@xmldom/xmldom':
         specifier: 0.9.12
         version: 0.9.12

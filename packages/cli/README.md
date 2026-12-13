@@ -4,6 +4,10 @@ Public tooling contracts for extracting messages, maintaining normalized catalog
 
 The package keeps translation providers and format converters as functions. The CLI orchestrator owns matching, merging, diagnostics, and file layout.
 
+## Automatic translation formats
+
+Use `defineTranslator({ xml, translate })`. The top-level `tag` option was removed in beta.10. Omit `xml` or set it to `false` for literal text chunks (Google). Use `xml: true` for a whole protected XML document per message. Both `xml.tag` and `xml.icu` accept a `TranslatorXmlConverter`, either a string transform or an object with `encode` and optional `decode`. Converter callbacks use a single object argument. Use `example: ({ node, fallback }) => fallback` to keep the default temporary placeholder text or omit the callback entirely. The CLI root exports `createXmlToXmlConverter`, `createIcuToXmlConverter`, `createContextualIcuToXmlConverter` (used by DeepL) and `createRawIcuConverter`. For original source passthrough use `xml: { enabled: false, icu: createRawIcuConverter() }`. Preview and reverse conversion with `prepareXmlMessage` or `prepareXmlDocument`. Core owns each message's mapping, restores nested syntax and validates results before saving them to `auto.jsonl`. Existing translations are skipped.
+
 ## Command output
 
 `Config` is flush left, phase details are indented, and completion lines are separated by a blank line. Each whole CLI invocation ends with exactly one empty line, including help and failures. INFO text aligns with detail values; provider errors use structured diagnostic rows. Translation, merge, and exchange commands show labeled totals and next steps. Handoff adds per-locale validation counts and clean, copyable agent instructions (with absolute paths inside the instructions).

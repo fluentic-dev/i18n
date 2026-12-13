@@ -1,3 +1,4 @@
+import { validateXml } from './translator-xml';
 import type { DefinedTranslator, TranslationRequest, Translator, TranslatorOptions } from './types';
 
 /** Invoke a translator with an already prepared request. */
@@ -6,6 +7,7 @@ export function applyTranslator(translator: Translator, request: TranslationRequ
 }
 
 export function defineTranslator(options: TranslatorOptions): DefinedTranslator {
+  validateXml(options, 'translator');
   const batch = options.batch === false ? false : options.batch ?? 50;
   if (batch !== false && (!Number.isInteger(batch) || batch < 1)) {
     throw new Error('Translator batch must be a positive integer or false');
@@ -19,7 +21,7 @@ export function defineTranslator(options: TranslatorOptions): DefinedTranslator 
     translate: options.translate,
     support: options.support,
     batch,
-    tag: options.tag ?? false,
+    xml: options.xml ?? false,
   });
 }
 

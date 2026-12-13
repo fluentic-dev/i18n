@@ -7,6 +7,7 @@ import {
   googleLanguages,
 } from './provider-languages';
 import { defineTranslator } from './translator';
+import { createContextualIcuToXmlConverter } from './translator-xml';
 import type {
   DeepLTranslatorOptions,
   ProviderTranslatorOptions,
@@ -22,7 +23,7 @@ type ProviderOptions<T extends ProviderTranslatorOptions = ProviderTranslatorOpt
 export function createGoogleTranslator(options?: ProviderOptions): Translator {
   return defineTranslator({
     batch: 50,
-    tag: false,
+    xml: false,
     support: (request) => supportsLanguages(request, options, googleLanguages, googleLanguages),
     translate: async ({ items, sourceLanguageId, targetLanguageId, env }) => {
       const resolved = resolveOptions(options, env);
@@ -59,7 +60,7 @@ export function createGoogleTranslator(options?: ProviderOptions): Translator {
 export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorOptions>): Translator {
   return defineTranslator({
     batch: 50,
-    tag: true,
+    xml: { icu: createContextualIcuToXmlConverter({ mappings: { option: { tag: 'option' } } }) },
     support: (request) =>
       supportsLanguages(request, options, deeplSourceLanguages, deeplTargetLanguages, {
         sources: deeplBetaSourceLanguages,
@@ -74,6 +75,10 @@ export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorO
         headers: { Authorization: `DeepL-Auth-Key ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: items.map((item) => item.source),
+          tag_handling_version: 'v2',
+          tag_handling: 'xml',
+          non_splitting_tags: ['icu', 'tag'],
+          splitting_tags: ['option'],
           source_lang: sourceLanguageId.toUpperCase(),
           target_lang: targetLanguageId.toUpperCase(),
         }),
@@ -89,7 +94,10 @@ export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorO
       ) {
         throw new Error('DeepL returned an unexpected response');
       }
-      return items.map((item, index) => ({ id: item.id, translation: translations[index].text ?? '' }));
+      return items.map((item, index) => ({
+        id: item.id,
+        translation: translations[index].text ?? '',
+      }));
     },
   });
 }

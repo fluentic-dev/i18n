@@ -1,5 +1,14 @@
 # @fluentic/i18n-cli
 
+## 0.1.0-beta.10
+
+### Patch Changes
+
+- Protect nested ICU messages during automatic translation and validate results before saving. Replace the translator's top-level `tag` flag with `xml`. Use `xml: true` for numbered placeholders, `xml: false` for literal text chunks, or `xml: { enabled: false, icu: createRawIcuConverter() }` for raw messages. Configure `xml.tag` and `xml.icu` with shared XML converters. DeepL uses the contextual converter. Preview and restore messages with `prepareXmlMessage` and `prepareXmlDocument`.
+- Warn on string-valued local object lookups in hint and extract while preserving descriptor maps. Avoid false dynamic-message warnings from global undefined fallbacks, inspect logical fallbacks, and invalidate cached extraction diagnostics.
+- Updated dependencies
+  - @fluentic/i18n-compiler@0.1.0-beta.10
+
 ## 0.1.0-beta.9
 
 ### Patch Changes
