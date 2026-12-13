@@ -35,21 +35,16 @@ function extract(pattern: MatcherPattern, input: Input): Captures | null {
   return null;
 }
 
-function sourceOf(message: AnyMessageDescriptor) {
+function compileDescriptor(message: AnyMessageDescriptor) {
   const { text, compiled } = getMessageData(message);
-  const fallback = compiled?.[1] ?? text;
-  const unsupported = () => {
-    throw new TypeError('[i18n] Use an explicit [message, pattern] for complex ICU messages');
-  };
-  if (typeof fallback === 'string') {
-    if (!compiled && (/\{[^{}]*,/.test(text) || /<[\w-]+>/.test(text))) unsupported();
-    return fallback;
+  if (compiled) {
+    const fallback = compiled[1];
+    return compileMatcherPattern(typeof fallback === 'string' ? [fallback] : fallback);
   }
-  return fallback.map((part) => {
-    if (typeof part === 'string') return part;
-    if (part[0] === 0) return '{' + part[1] + '}';
-    return unsupported();
-  }).join('');
+  if (/\{[^{}]*,/.test(text) || /<[\w-]+>/.test(text)) {
+    throw new TypeError('[i18n] Use an explicit [message, pattern] for complex ICU messages');
+  }
+  return compileMatcherPattern(text);
 }
 
 function bind(message: AnyMessageDescriptor, captures: Captures): MatchedMessage | null {
@@ -83,18 +78,21 @@ function items<const T extends readonly MatcherItem[]>(rules: T): T {
 function create(rules: readonly MatcherItem[]) {
   const exact = new Map<string, AnyMessageDescriptor>();
   const patterns: [AnyMessageDescriptor, ReturnType<typeof compile>][] = [];
+  function register(message: AnyMessageDescriptor, pattern: ReturnType<typeof compile>) {
+    if (pattern.regex) patterns.push([message, pattern]);
+    else if (!exact.has(pattern.literal)) exact.set(pattern.literal, message);
+  }
   for (const rule of rules) {
     const [message, ...sources] = isMessageDescriptor(rule) ? [rule] as const : rule;
     if (!isMessageDescriptor(message)) {
       throw new TypeError('[i18n] Expected [message, ...patterns]');
     }
-    for (const part of sources.length ? sources : [sourceOf(message)]) {
+    if (!sources.length) register(message, compileDescriptor(message));
+    for (const part of sources) {
       if (typeof part !== 'string' && !(part instanceof RegExp)) {
         throw new TypeError('[i18n] List matcher patterns individually after the message');
       }
-      const pattern = compile(part);
-      if (pattern.regex) patterns.push([message, pattern]);
-      else if (!exact.has(pattern.literal)) exact.set(pattern.literal, message);
+      register(message, compile(part));
     }
   }
   return (input: Input): MatchedMessage | null => {

@@ -30,3 +30,17 @@ test('hint recognizes imported Matcher only and checks all source alternatives',
   assert.deepEqual(check("M.items([[t.msg('OK')], [t.msg('Yes'), 'OK']]);"), ['duplicate-pattern']);
   assert.deepEqual(check("M.items([t.msg('Hi {x}', {x: 42})]);"), ['invalid-schema']);
 });
+
+test('compiled fallback and hint keep ICU-quoted braces literal', () => {
+  const input = imports +
+    'const match = M.create([[t.msg("Field \'{name}\' is {value}")], [t.msg("Hello \'{name}\'")], [t.msg("A {id}"), "Key \'{name}\' {id}"]]);';
+  assert.deepEqual(lintSource(input, 'match.ts').diagnostics, []);
+  const { code } = transform(input, { filename: 'match.ts' });
+  const match = new Function('_tc', 't', 'M', code.replace(/^import .*;$/gm, '') + '\nreturn match;')(t, t, Matcher);
+  defaultRuntime.ready = true;
+  assert.equal(t.text(match('Field {name} is Ada')), 'Field {name} is Ada');
+  assert.equal(match('Field John is Ada'), null);
+  assert.equal(t.text(match('Hello {name}')), 'Hello {name}');
+  assert.equal(match('Hello John'), null);
+  assert.equal(t.text(match('Key {name} 7')), 'A 7');
+});

@@ -74,6 +74,37 @@ String patterns match the entire input. The following prefixes belong to Fluenti
 
 Use `{name}` to capture nonempty text. Start the name with an ASCII letter or underscore and use letters, digits, or underscores after that. Repeating the same placeholder requires the same value. Use `\s`, `\t`, or `\n` for whitespace, tabs, or newlines, with an optional `+`, `*`, or `?` quantifier. A bracketed set of periods, exclamation marks, question marks or spaces followed by a quantifier also works, as in `[.!?]*`. Double backslashes in JavaScript strings. Other punctuation such as `[403]` stays literal.
 
+### Match literal braces
+
+Use ICU apostrophes around a literal placeholder. In this example, only `value` is captured.
+
+```ts
+Matcher.extract("Field '{name}' is {value}", 'Field {name} is Ada');
+// { value: 'Ada' }
+
+const match = Matcher.create([[t.msg("Field '{name}' is {value}")]]);
+```
+
+Use `'{'` and `'}'` for individual braces. Two apostrophes (`''`) match one apostrophe. A natural apostrophe in `It's {name}` stays literal. The `(?=)` and `(?i=)` prefixes bypass quote processing in string patterns.
+
+For a backend string that contains both the apostrophe and the brace, choose the syntax based on whether you need other captures.
+
+| String pattern       | Backend text | Result            |
+| -------------------- | ------------ | ----------------- |
+| `"(?=)'{name}'"`     | `'{name}'`   | `{}`              |
+| `"'{name}'"`         | `{name}`     | `{}`              |
+| `"''{name}"`         | `'Ada`       | `{ name: 'Ada' }` |
+| `"'{'{name}'}'"`     | `{Ada}`      | `{ name: 'Ada' }` |
+| `"'''{' is {value}"` | `'{ is 5`    | `{ value: '5' }`  |
+
+Use `(?=)` on the **backend pattern** when the entire input is literal. The translation target still follows ICU syntax.
+
+```ts
+const match = Matcher.create([
+  [t.msg("Attempts remaining: '{remaining}'."), '(?=)Attempts remaining: {remaining}.'],
+]);
+```
+
 ### Convert captured values
 
 Captures default to strings. A partial schema can convert individual fields with `Number` (finite numbers), `Boolean` (lowercase `true` or `false`), or `Date` (JavaScript date parsing). Invalid conversions skip the rule. For a numeric plural, supply `Number` for the count and an explicit backend pattern, as in the attempts example above.

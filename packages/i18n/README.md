@@ -43,4 +43,6 @@ const input = 'Hello Ada';
 const label = t.try(t.text, match(input) ?? input);
 ```
 
+Put each backend pattern after the target descriptor in the same array. Use ICU apostrophes around literal braces. For example, `Matcher.extract("Field '{name}' is {value}", "Field {name} is Ada")` returns `{ value: 'Ada' }`. Prefix a string pattern with `(?=)` to match everything after it literally.
+
 See [Match backend messages](https://fluenticstack.com/i18n/docs/learn/matcher) for literal matching, named captures, reusable rules, and compiled messages.

@@ -66,3 +66,19 @@ test('explicit rules require a leading descriptor and flat alternatives', () => 
   assert.throws(() => Matcher.create([['Hi', message]]), /Expected/);
   assert.throws(() => Matcher.create([[message, ['Hi', 'Hey']]]), /individually/);
 });
+
+test('ICU apostrophes distinguish literal braces from matcher captures', () => {
+  assert.deepEqual(Matcher.extract("Hello '{name}'", 'Hello {name}'), {});
+  assert.equal(Matcher.extract("Hello '{name}'", 'Hello John'), null);
+  assert.deepEqual(Matcher.extract("Field '{name}' is {value}", 'Field {name} is Ada'), { value: 'Ada' });
+  assert.deepEqual(Matcher.extract("'{'{name}'}'", '{Ada}'), { name: 'Ada' });
+  assert.deepEqual(Matcher.extract("'}'", '}'), {});
+  assert.deepEqual(Matcher.extract("It''s {name}", "It's Ada"), { name: 'Ada' });
+  assert.deepEqual(Matcher.extract("It's {name}", "It's Ada"), { name: 'Ada' });
+  assert.deepEqual(Matcher.extract("It''s fine", "It's fine"), {});
+  assert.deepEqual(Matcher.extract("(?=)'{name}'", "'{name}'"), {});
+  assert.deepEqual(Matcher.extract("(?i)field\\s+'{x}' is {x}", 'FIELD   {x} is John'), { x: 'John' });
+  const match = Matcher.create([[t.msg("Field '{name}' is {value}")]]);
+  assert.equal(t.text(match('Field {name} is Ada')), 'Field {name} is Ada');
+  assert.equal(match('Field John is Ada'), null);
+});
