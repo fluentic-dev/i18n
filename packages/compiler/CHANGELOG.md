@@ -1,5 +1,12 @@
 # @fluentic/i18n-compiler
 
+## 0.1.0-beta.9
+
+### Patch Changes
+
+- Compile and extract direct conditional message branches in t.msg, t.text, and t.jsx. Resolve same-file static strings only at call sites, preserve unresolved branches and descriptor references, and lint shared parameters across branches.
+  - @fluentic/i18n@0.1.0-beta.9
+
 ## 0.1.0-beta.8
 
 ### Minor Changes

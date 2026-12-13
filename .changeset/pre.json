@@ -23,6 +23,7 @@
     "cli-translation-progress",
     "compiler-package-filters",
     "descriptor-parameter-completions",
+    "direct-conditional-messages",
     "environment-translator",
     "extraction-warnings",
     "filter-translator",

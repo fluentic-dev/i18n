@@ -1,5 +1,11 @@
 # @fluentic/i18n-nextjs
 
+## 0.1.0-beta.9
+
+### Patch Changes
+
+- @fluentic/i18n@0.1.0-beta.9
+
 ## 0.1.0-beta.8
 
 Released alongside the core runtime at `0.1.0-beta.8`.

@@ -1,5 +1,12 @@
 # @fluentic/i18n-cli
 
+## 0.1.0-beta.9
+
+### Patch Changes
+
+- Updated dependencies
+  - @fluentic/i18n-compiler@0.1.0-beta.9
+
 ## 0.1.0-beta.8
 
 ### Minor Changes

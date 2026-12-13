@@ -42,6 +42,15 @@ export function literal(path: NodePath): string | null {
   return value === null ? null : normalizeMessage(value);
 }
 
+/** Descend only through conditionals written directly in the marked argument. */
+export function messageBranches(path: NodePath): NodePath[] {
+  path = unwrap(path);
+  if (path.isConditionalExpression()) {
+    return [...messageBranches(path.get('consequent')), ...messageBranches(path.get('alternate'))];
+  }
+  return [path];
+}
+
 function staticString(path: NodePath, seen: Set<Binding>): string | null {
   path = unwrap(path);
   if (path.isStringLiteral()) return path.node.value;
@@ -255,16 +264,15 @@ export function collectMessages(
       if (!scope) return;
 
       const argument = path.get('arguments.0') as NodePath;
-      const source = literal(argument);
-      if (onWarning) {
-        const warning = messageWarning(argument, source, method);
-        if (warning) onWarning(warning);
+      for (const branch of messageBranches(argument)) {
+        const source = literal(branch);
+        if (onWarning) {
+          const warning = messageWarning(branch, source, method);
+          if (warning) onWarning(warning);
+        }
+        if (source === null) continue;
+        messages.push({ ...scope, id: scope.context ? `${scope.context}\0${source}` : source, source });
       }
-
-      if (source === null) {
-        return;
-      }
-      messages.push({ ...scope, id: scope.context ? `${scope.context}\0${source}` : source, source });
     },
   });
 

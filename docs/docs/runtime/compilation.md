@@ -87,6 +87,42 @@ Scoped translators must remain local and must not be reassigned, exported, or pa
 
 Normal imports of `t` are rewritten to `/compiled`; adapter imports remain unchanged. Already compiled imports are untouched. Dependencies are excluded by default. Compile shared libraries when publishing, or use `includePackages: ['@acme/ui']` in a bundler adapter when consuming source dependencies. Import rewriting alone cannot compile opaque prebuilt libraries.
 
+## Conditional message arguments
+
+The compiler and CLI extraction support direct conditional arguments to `t.msg()`, `t.text()`, and `t.jsx()`, including nested conditionals:
+
+```tsx
+const greeting = 'Hello';
+t.text(flag ? greeting : 'Goodbye');
+t.text(first ? 'First' : second ? 'Second' : 'Other');
+t.jsx(
+  highestWeekendAdr
+    ? 'Friday and Saturday have <strong>{percent}% of the check-ins</strong> and the highest ADR. ADR here is for the stay night.'
+    : 'Friday and Saturday have <strong>{percent}% of the check-ins</strong>. ADR here is for the stay night.',
+  { percent, strong: t.tag(<strong />) },
+);
+```
+
+Each static string branch becomes its own compiled message. The condition still runs once at runtime, and extraction collects messages from every branch. Lint checks each known branch against the shared parameters; a parameter used by either branch is not reported as unused.
+
+A same-file variable is inlined into the call argument only when it resolves to one static string. Static string concatenations and template literals with static string substitutions also work. Variable declarations and their other uses are unchanged.
+
+The compiler does not follow a variable into a runtime conditional:
+
+```ts
+// Unsupported in compiled mode: label does not resolve to one static string.
+const label = flag ? 'Hello' : 'Goodbye';
+t.text(label);
+
+// Wrap messages at their definition when selection happens outside the call.
+const message = flag ? t.msg('Hello') : t.msg('Goodbye');
+t.text(message);
+```
+
+In `t.text(flag ? somevar : 'Goodbye')`, the compiler compiles `'Goodbye'` even when `somevar` cannot resolve to a static string. The unresolved branch stays untouched and must supply a runtime-supported value such as a message descriptor; a raw dynamic string still fails in compiled mode. A variable holding a `t.msg()` descriptor is never unwrapped or inlined. Its explicit `t.msg()` call compiles independently.
+
+Lookup tables, function results, logical expressions, and runtime string interpolation are not inferred as message sources. Use descriptors for messages selected elsewhere and ICU parameters for dynamic values.
+
 ## Examples
 
 From the repository root, run `pnpm build:packages`, then:

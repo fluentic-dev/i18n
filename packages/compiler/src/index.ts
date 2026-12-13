@@ -9,6 +9,7 @@ import {
   importMap,
   literal,
   memberName,
+  messageBranches,
   parseSource,
   traverse,
 } from './analyze';
@@ -80,7 +81,7 @@ export function compileProgram(code: string, filename: string, options: Compiler
   const plans: Array<
     {
       path: NodePath<b.CallExpression>;
-      source: string | null;
+      branches: Array<{ path: NodePath; source: string | null; }>;
       scope: NonNullable<ReturnType<typeof analysis.resolve>>;
       reactOwner?: FunctionPath;
     }
@@ -135,7 +136,10 @@ export function compileProgram(code: string, filename: string, options: Compiler
         return;
       }
 
-      const source = literal(path.get('arguments.0') as NodePath);
+      const branches = messageBranches(path.get('arguments.0') as NodePath).map((path) => ({
+        path,
+        source: literal(path),
+      }));
 
       const callbackOwned = method === 'text' && Boolean(
         path.findParent((parent) => parent.isFunction() && jsxCallbacks.has(parent.node as b.Function)),
@@ -148,8 +152,9 @@ export function compileProgram(code: string, filename: string, options: Compiler
           `[i18n] ${filename}:${path.node.loc?.start.line}: client t.text must be rendered inside a component or hook`,
         );
       }
-      plans.push({ path, source, scope, reactOwner: reactOwner ?? undefined });
-      if (source !== null) {
+      plans.push({ path, branches, scope, reactOwner: reactOwner ?? undefined });
+      for (const { source } of branches) {
+        if (source === null) continue;
         messages.push({ ...scope, source, id: scope.context ? `${scope.context}\0${source}` : source });
       }
     },
@@ -275,18 +280,19 @@ export function compileProgram(code: string, filename: string, options: Compiler
     }
   }
 
-  for (const { path, source, scope, reactOwner } of plans) {
+  for (const { path, branches, scope, reactOwner } of plans) {
     const callee = path.get('callee') as NodePath<b.MemberExpression>;
     const renderer = reactOwner && rendererBindings.get(reactOwner);
     if (renderer) callee.replaceWith(b.cloneNode(renderer));
     else callee.get('object').replaceWith(b.cloneNode(helper));
-    if (source !== null) {
+    for (const { path: branch, source } of branches) {
+      if (source === null) continue;
       const replacement = b.valueToNode([
         messageId(scope.context, source, hashLength(options.hashLength)),
         compileMessage(source),
       ]);
-      b.inherits(replacement, path.node.arguments[0]);
-      path.node.arguments[0] = replacement;
+      b.inherits(replacement, branch.node);
+      branch.replaceWith(replacement);
     }
   }
   for (const reference of jsxSchemaReferences) {

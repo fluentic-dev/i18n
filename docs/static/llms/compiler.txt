@@ -44,7 +44,11 @@ becomes a compiled ID plus compact source fallback. Catalog rows use the same ID
 - Do not pass dynamic ICU source strings to compiled `t.text()` or `t.jsx()`.
 - Dependencies are excluded by default. Compile shared libraries before publishing or deliberately enable source-dependency compilation.
 
-For dynamic choices, use static descriptors:
+Direct conditional arguments to `t.msg`, `t.text`, and `t.jsx` compile each static string branch independently, including nested conditionals. `t.text(flag ? 'Hello' : 'Goodbye')` extracts both messages and preserves runtime condition evaluation. A branch variable resolving to one same-file static string is inlined only at the call site, leaving its declaration unchanged. Unresolved branches remain untouched; descriptor references are never unwrapped. A raw dynamic string still fails in the compiled runtime.
+
+Do not follow variables into conditional initializers: `const label = flag ? 'A' : 'B'; t.text(label)` is unsupported. Wrap each string in `t.msg` where it is defined instead. Logical expressions, lookup tables, and function results are not inferred as message sources.
+
+For choices outside the direct argument, use static descriptors:
 
 ```ts
 const statuses = {

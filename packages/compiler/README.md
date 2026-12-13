@@ -22,3 +22,17 @@ File filtering is shared across the adapters:
 For example, `fluentic({ includePackages: ['@acme/ui'], excludePackages: ['legacy-ui'] })` compiles application scripts and source from `@acme/ui`, while always skipping `legacy-ui`. These options also work with the Next.js wrapper; use string globs for Next.js options so Turbopack can serialize them.
 
 Vite exposes a native `transform.filter` to skip irrelevant modules before invoking JavaScript, and its handler checks the authoritative shared filter. When an external `config` is selected, the native filter stays broad so config reloads cannot leave stale exclusions. Custom integrations can import `createTransformFilter` and `createTransformHookFilter` from `@fluentic/i18n-compiler`; the shared filter caches decisions and exposes `clear()`.
+
+## Conditional messages
+
+Direct conditional arguments compile branch by branch across `t.msg`, `t.text`, and `t.jsx`:
+
+```ts
+const hello = 'Hello';
+t.text(flag ? hello : 'Goodbye');
+t.text(first ? 'First' : second ? 'Second' : 'Other');
+```
+
+Extraction collects each static string branch. The condition keeps its runtime behavior. Same-file variables resolving to one static string are inlined only at the call site; declarations remain unchanged. Unresolved branches, including descriptor references, pass through untouched. Raw dynamic strings are still invalid in the compiled runtime.
+
+A variable initialized with a conditional does not resolve to one static string: `const label = flag ? 'A' : 'B'; t.text(label)` is unsupported. Instead, wrap the strings where they are defined: `const label = flag ? t.msg('A') : t.msg('B'); t.text(label)`. Descriptor calls compile independently; their references are never unwrapped or inlined.
