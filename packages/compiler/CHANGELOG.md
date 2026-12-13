@@ -1,5 +1,13 @@
 # @fluentic/i18n-compiler
 
+## 0.1.0-beta.12
+
+### Patch Changes
+
+- Support `i18n-ignore-line`, `i18n-ignore-next-line`, and `i18n-ignore-file` comments in lint and hint. Report unused suppressions and malformed code lists without changing message extraction.
+- Updated dependencies
+  - @fluentic/i18n@0.1.0-beta.12
+
 ## 0.1.0-beta.11
 
 ### Minor Changes

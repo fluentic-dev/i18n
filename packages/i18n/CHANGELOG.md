@@ -1,5 +1,11 @@
 # @fluentic/i18n
 
+## 0.1.0-beta.12
+
+### Patch Changes
+
+- Support ICU apostrophe quoting for literal braces and apostrophes in matcher patterns, including compiled descriptors and source hints.
+
 ## 0.1.0-beta.11
 
 ### Minor Changes

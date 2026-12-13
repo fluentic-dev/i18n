@@ -1,0 +1,58 @@
+{
+  "fingerprintVersion": 1,
+  "version": "0.1.0-beta.12",
+  "tag": "beta",
+  "packages": [
+    {
+      "name": "@fluentic/i18n",
+      "action": "publish",
+      "version": "0.1.0-beta.12",
+      "previousVersion": "0.1.0-beta.8",
+      "checksum": "6afccc6b5bc583c1c1c76b218a120ead8b9ed4872bc0fc6ca195443d203057f8",
+      "tarball": "fluentic-i18n-0.1.0-beta.12.tgz",
+      "sha256": "2db3af48b4b2079a1b37832c018a29ac74626663aee8cec97286ab4b71719661",
+      "integrity": "sha512-/PAOBBu+ByF+UNKIhz5VdUxjufbKPcQfifUcAPchdcCBH35jYq/kfDk8ZolBAiWla7zdD41feMctsiPOkpV9Gg=="
+    },
+    {
+      "name": "@fluentic/i18n-compiler",
+      "action": "publish",
+      "version": "0.1.0-beta.12",
+      "previousVersion": "0.1.0-beta.9",
+      "checksum": "f12b9ac24754da77f86527e9cfe56a6d0a1d0347de26917116395a34593cf364",
+      "tarball": "fluentic-i18n-compiler-0.1.0-beta.12.tgz",
+      "sha256": "20583351bf191d7a1bda194bfedb0a9b39ec65a8f945632c54b52db12bee47d7",
+      "integrity": "sha512-SIirismqwre5wdyhQNXoTAT1aeuLobnDDhDBKAqR4/XYB/qXn/Ic54nUHM96qWV+e6dqZcaHDNhV3S4vpH01Ig=="
+    },
+    {
+      "name": "@fluentic/i18n-cli",
+      "action": "publish",
+      "version": "0.1.0-beta.12",
+      "previousVersion": "0.1.0-beta.9",
+      "checksum": "cbc48278d44a2d43f123dffc01cc5cd4ad0df414a39f8d54661ff1e73223c0fa",
+      "tarball": "fluentic-i18n-cli-0.1.0-beta.12.tgz",
+      "sha256": "e561ef5900f163f068c13727c176976f4ac778d7cba4404dd2195a5848fee88a",
+      "integrity": "sha512-ssOjRZWrPkj4EKPhkKX4pz5TJ1MBS4/ZsHellDxzA/D5AlqNqs6J9Adpqna8fJPcy8o8Ds1QkN3dXNXzEPkJWg=="
+    },
+    {
+      "name": "@fluentic/i18n-nextjs",
+      "action": "skip",
+      "version": "0.1.0-beta.8",
+      "workspaceVersion": "0.1.0-beta.12",
+      "checksum": "5aa95e8f71d5c952fc2694195154a7cb6926c45393adc7aa2536462b12d43b68"
+    },
+    {
+      "name": "@fluentic/i18n-rn",
+      "action": "skip",
+      "version": "0.1.0-beta.8",
+      "workspaceVersion": "0.1.0-beta.12",
+      "checksum": "52c0d14f33ec19d2eaaefc675ec5fea605ae535fa0d385d8d99e78c5dc05eeed"
+    },
+    {
+      "name": "@fluentic/i18n-web",
+      "action": "skip",
+      "version": "0.1.0-beta.8",
+      "workspaceVersion": "0.1.0-beta.12",
+      "checksum": "c3eaf1a71d7fdd64637f449be1003f65e1536cef55c69e1eb6c31c74812a7139"
+    }
+  ]
+}
