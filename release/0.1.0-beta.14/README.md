@@ -1,4 +1,4 @@
-# Fluentic i18n 0.1.0-beta.13
+# Fluentic i18n 0.1.0-beta.14
 
 ## Source checks during extraction
 
@@ -27,6 +27,6 @@ Term-based rules in `forbiddenMessages` and parameter-check `skip` objects now d
 
 ## Release contents
 
-The [publication plan](./plan.json) selects `@fluentic/i18n-cli` and `@fluentic/i18n-compiler` at beta.13. Core stays at beta.12. The Web, React Native, and Next.js adapters stay at beta.8.
+The [publication plan](./plan.json) selects `@fluentic/i18n-cli` and `@fluentic/i18n-compiler` at beta.14. Core stays at beta.12. The Web, React Native, and Next.js adapters stay at beta.8.
 
 Verify both archives from this directory with `shasum -a 256 -c SHA256SUMS`.
