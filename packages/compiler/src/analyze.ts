@@ -194,6 +194,31 @@ export type ExtractionWarning = {
   column: number;
 };
 
+/** Only inspect local object literals whose property values cannot be hidden by a spread or getter. */
+function lookupValues(path: NodePath, key: string | null, seen: Set<Binding>): NodePath[] {
+  path = unwrap(path);
+  if (path.isIdentifier()) {
+    const binding = path.scope.getBinding(path.node.name);
+    if (!binding?.constant || !binding.path.isVariableDeclarator() || seen.has(binding)) return [];
+    seen.add(binding);
+    return lookupValues(binding.path.get('init') as NodePath, key, seen);
+  }
+  if (!path.isObjectExpression()) return [];
+  const values = new Map<string, NodePath>();
+  for (const property of path.get('properties')) {
+    if (!property.isObjectProperty()) return [];
+    const name = property.get('key');
+    const propertyKey = !property.node.computed && name.isIdentifier()
+      ? name.node.name
+      : name.isNumericLiteral()
+      ? String(name.node.value)
+      : staticString(name, new Set());
+    if (propertyKey === null) return [];
+    values.set(propertyKey, property.get('value') as NodePath);
+  }
+  return key === null ? [...values.values()] : values.has(key) ? [values.get(key)!] : [];
+}
+
 function isDynamicSource(path: NodePath, seen = new Set<Binding>()): boolean {
   if (path.isTSAsExpression() && b.isTSStringKeyword(path.node.typeAnnotation)) return true;
   path = unwrap(path);
@@ -205,11 +230,27 @@ function isDynamicSource(path: NodePath, seen = new Set<Binding>()): boolean {
     return b.isTSTypeAnnotation(annotation) && b.isTSStringKeyword(annotation.typeAnnotation);
   }
   if (path.isConditionalExpression()) {
-    return isDynamicSource(path.get('consequent'), seen) || isDynamicSource(path.get('alternate'), seen);
+    return isDynamicSource(path.get('consequent'), new Set(seen)) ||
+      isDynamicSource(path.get('alternate'), new Set(seen));
+  }
+  if (path.isLogicalExpression()) {
+    return (path.node.operator !== '&&' && isDynamicSource(path.get('left'), new Set(seen))) ||
+      isDynamicSource(path.get('right'), new Set(seen));
+  }
+  if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
+    const property = path.get('property') as NodePath;
+    const key = !path.node.computed && property.isIdentifier()
+      ? property.node.name
+      : property.isNumericLiteral()
+      ? String(property.node.value)
+      : staticString(property, new Set());
+    return lookupValues(path.get('object') as NodePath, key, seen).some((value) =>
+      isDynamicSource(value, new Set(seen))
+    );
   }
   if (!path.isIdentifier()) return false;
   const binding = path.scope.getBinding(path.node.name);
-  if (!binding) return true;
+  if (!binding) return path.node.name !== 'undefined';
   const annotation = binding.identifier.typeAnnotation;
   if (b.isTSTypeAnnotation(annotation) && b.isTSStringKeyword(annotation.typeAnnotation)) return true;
   if (!binding.path.isVariableDeclarator() || seen.has(binding)) return false;

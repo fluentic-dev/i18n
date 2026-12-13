@@ -9,7 +9,7 @@ import { hashText } from './hash';
 import { getPaths, writeJson } from './store';
 import type { MessageRecord } from './types';
 
-const CACHE_VERSION = 4;
+const CACHE_VERSION = 5;
 export type ExtractStats = { files: number; cached: number; parsed: number; skipped: number; removed: number; };
 
 type FileHash = { hash: number; size: number; updated: number; };

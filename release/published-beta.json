@@ -8,14 +8,14 @@
       "integrity": "sha512-L/cPPk1o0gx9OvDP8jS7sqjCGnKCiw+d7CkpJhEbUel8BCQx1IOYpoNAZgNOgk2xXKDCCWLh1AvDPsNCsfRbPA=="
     },
     "@fluentic/i18n-compiler": {
-      "version": "0.1.0-beta.8",
-      "checksum": "be586b0806da6075ec4f171cfb61a1af0a5ff0bb7c7ab51c10a5a98393e72e62",
-      "integrity": "sha512-WjaKffkqT+BpTXuOzXMevi72scAJWnu0P94GYHoBM8RmDo4vTR/vtzHC01Y2TYGBv8T3fmGNTRApV7ph0a1LZw=="
+      "version": "0.1.0-beta.9",
+      "checksum": "8d19f0bf8ba75b32979b4082a1f9c5202d18bf119991ad5f5a594bad876c608e",
+      "integrity": "sha512-gkb2S0PYhozSEtuMOJbMUqSmXSBdTm2bqhJM+VQGkWPSFfIG8nt03Y2AmQcbo6HSpqI83nOpVtJbe1/3I89cew=="
     },
     "@fluentic/i18n-cli": {
-      "version": "0.1.0-beta.8",
-      "checksum": "9f235a6cd1b3506194b0f4280fc65c91171d87340e18b376efa9b71de6c66bb3",
-      "integrity": "sha512-kfJux1waLbFI5fbRzGZA0gP+bkerGtcIKjoSoPjTV2O2x7T7gsdWoKQFQ9ikegZVY3q60e+nhqJtfi9kvroNYg=="
+      "version": "0.1.0-beta.9",
+      "checksum": "bcc9a7de26ca3a6467f695e71eda49a5dfe721ac0a615f26069b5e8778371287",
+      "integrity": "sha512-JSt7oL9LZ6s48pIucjxdXgJNLboqzI0v0xnk5KIpGrmyS5jaIGFIsE15QMYmw4cZZEIg7AXqIyTHno1uqDFXBA=="
     },
     "@fluentic/i18n-nextjs": {
       "version": "0.1.0-beta.8",
