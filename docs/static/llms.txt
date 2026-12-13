@@ -1,9 +1,10 @@
 # Fluentic i18n: LLM guide
 
-Fluentic i18n v0.1.0-beta.2 translates natural source messages without application-defined keys. React/Vite is the primary SPA path.
+Fluentic i18n translates natural source messages without application-defined keys. React/Vite is the primary SPA path.
 
 ## Load only what the task needs
 
+- Match backend messages to local descriptors: https://fluenticstack.com/i18n/docs/learn/matcher/
 - Wrap or review user-facing text: https://fluenticstack.com/i18n/llms/messages.txt
 - Install and configure a React/Vite SPA: https://fluenticstack.com/i18n/llms/setup-vite.txt
 - React updates, language switching, and subscriptions: https://fluenticstack.com/i18n/llms/react-runtime.txt
@@ -18,7 +19,7 @@ Human documentation: https://fluenticstack.com/i18n/docs/intro/
 
 1. Import the named `t` object from `@fluentic/i18n`. Do not rename or wrap it.
 2. Wrap user-facing UI copy, accessibility text, labels, placeholders, titles, validation errors, toasts, empty states, and loading/error messages.
-3. Do not translate user data, API content, IDs, URLs, CSS classes, analytics names, protocol strings, or developer-only logs.
+3. Use Matcher for known backend messages. Preserve user data, already localized API content, IDs, URLs, CSS classes, analytics names, protocol strings, or developer-only logs.
 4. Keep source messages as static literals. Use ICU params instead of concatenation or JavaScript interpolation.
 5. Use `t.jsx(message, params?)` for translated React content. It updates itself.
 6. Use `t.text(message, params?)` when a string is required.

@@ -84,6 +84,8 @@ Programmatic callers can use `exportHandoff(config, { directory })`, which retur
 
 ## Read-only lint checks
 
+`hint` is an alias for `lint`. Use `// i18n-ignore-next-line missing-schema`, a trailing `/* i18n-ignore-line missing-schema */`, or a header such as `// i18n-ignore-file placeholder-only`. All three accept line or block comments. [Ignore comments](https://fluenticstack.com/i18n/docs/cli/lint#ignore-comments) affect source diagnostics only. Unused suppressions fail strict mode.
+
 ```sh
 pnpm exec fluentic-i18n lint
 pnpm exec fluentic-i18n lint --strict

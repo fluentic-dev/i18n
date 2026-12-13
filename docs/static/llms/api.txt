@@ -22,6 +22,19 @@ t.notranslate(callback)                // source fallback with active-locale for
 
 Schema markers: `String`, `Number`, `Boolean`, `Date`, `t.msg`, and `t.jsx`. Each accepts its corresponding value or a synchronous callback receiving `{ languageId }`. `t.msg` requires a nested descriptor with all required params already bound. `String` accepts external text, not descriptors. `t.jsx` accepts strings/numbers in text rendering and binding, plus JSX elements at a `t.jsx()` render site. A scalar for a tag leaves translated children unwrapped. Binding creates a new descriptor; nested messages resolve at render time.
 
+## Backend messages
+
+Import { Matcher } from '@fluentic/i18n/matcher'. Keep t imported from '@fluentic/i18n'.
+
+```ts
+const rules = Matcher.items([[t.msg('Account locked.')]]);
+const match = Matcher.create([...rules, [t.msg('Welcome {name}'), 'Hello {name}', 'Hi {name}']]);
+const label = t.try(t.text, match(input) ?? input);
+Matcher.extract("Field '{name}' is {value}", "Field {name} is Ada"); // { value: 'Ada' }
+```
+
+Use a single descriptor inside an array for its own source. Put explicit backend alternatives directly after the descriptor. Captures default to strings. Use (?i) for case-insensitive matching, (?=) for literal text, or (?i=) for both. Match returns a bound descriptor or null. Only declared messages enter the catalog.
+
 ## Manager
 
 ```ts
