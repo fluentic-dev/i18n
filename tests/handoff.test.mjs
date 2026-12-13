@@ -55,7 +55,13 @@ test('minimal handoff round trip preserves contextual identities and writes manu
   assert.equal(Object.values(input).filter((source) => source === 'Open').length, 2);
   assert.ok(Object.keys(input).every((key) => /^m[0-9a-z]+$/.test(key)));
   const context = JSON.parse(await readFile(path.join(f.directory, 'context.json'), 'utf8'));
-  assert.equal(Object.keys(context).length, 3);
+  assert.equal(Object.keys(context).length, 4);
+  const key = Object.keys(input).find((k) => input[k].includes('plural'));
+  assert.deepEqual(context[key].templates, {
+    fr: '{count, plural, one {# item} many {# items} other {# items}}',
+    ja: '{count, plural, other {# items}}',
+  });
+  assert.equal(input[key], '{count, plural, one {# item} other {# items}}');
   const translated = Object.fromEntries(
     Object.entries(input).map(([key, value]) => [key, value === 'Open' ? `Ouvrir ${key}` : value]),
   );

@@ -71,6 +71,8 @@ export default defineConfig({
 
 `source` is the language used in your code. `targets` are the languages for which the CLI maintains translation files.
 
+The optional top-level `meta` field on `defineConfig` accepts any JSON value. For example, a project script that imports the config can read `meta: { team: 'localization' }`. The CLI ignores this field during extraction, translation, linting and merge. It does not copy it into `translations/meta.jsonl` or send it to providers. To attach context to individual messages, use message-level notes or metadata.
+
 ## 2. Understand extraction
 
 When your code contains a message:
@@ -209,7 +211,7 @@ translator: createDeepLTranslator(({ env }) => ({
 
 ### Option C: your own translator
 
-Use a custom translator for another provider or an internal service. The CLI gives it the untranslated records and an `env()` helper:
+Use a custom translator for another provider or an internal service. The CLI gives it prepared items and an `env()` helper. See [message formats](./translators#choose-a-message-format) for XML, literal chunks and raw ICU.
 
 ```ts
 import { defineConfig, defineTranslator } from '@fluentic/i18n-cli';
@@ -218,7 +220,7 @@ export default defineConfig({
   languages: { source: 'en', targets: ['fr'] },
   translator: defineTranslator({
     batch: 50,
-    tag: false,
+    xml: false,
     translate: async ({ items, sourceLanguageId, targetLanguageId, env }) => {
       const response = await fetch(env('TRANSLATION_SERVICE_URL'), {
         method: 'POST',
@@ -272,7 +274,7 @@ For detailed configuration, see [CLI configuration](./configuration). For provid
 
 ## Command output and troubleshooting
 
-Both `translate` and `update` accept `--concurrency`. For example, `pnpm i18n update --concurrency 5` allows up to five simultaneous calls to the selected translator for each language. Use `--concurrency false` for one call at a time. With `--concurrency true`, a bare flag, or no flag, the CLI uses the selected translator’s concurrency setting (default `1`).
+Both `translate` and `update` accept `--concurrency`. For example, `pnpm i18n update --concurrency 5` allows up to five simultaneous calls to the selected translator for each language. Use `--concurrency false` for one call at a time. With `--concurrency true`, a bare flag, or no flag, the CLI uses `translation.concurrency`, then the selected translator’s concurrency setting, then `1`. Use `translation.batch` and `translation.plural` to override provider defaults. Keep `translator` and `getTranslator` at the config root.
 
 Commands use colored `RUN`, `DONE`, `INFO`, `WARN`, and `ERROR` tags, aligned details, and elapsed times. Paths are shown relative to the working directory when shorter. Use `--verbose` (or `-v`) for individual files and translated message IDs. Color is automatic for terminals and disabled in redirected output; `--no-color` or `NO_COLOR` disables it, and `FORCE_COLOR=1` enables it. Extraction reports matched files, cache hits, parsed files, files with no translatable messages, removed files, unique messages, target languages, output location, and elapsed time. A cached run still reports the message total. No matching files or no translatable messages produces a warning with the relevant config fields to check.
 

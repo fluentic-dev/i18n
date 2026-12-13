@@ -5,6 +5,7 @@ import path from 'node:path';
 import { extractWithCache } from './cache';
 import { messageContract as contract } from './catalog-validation';
 import { type I18nConfig, prepareConfig } from './config';
+import { configuredConverter } from './converter';
 import { displayPath } from './display-path';
 import { errorMessage, GuidanceError } from './errors';
 import type { Reporter } from './events';
@@ -12,7 +13,8 @@ import { parseExchangeJson as parseJson } from './exchange-json';
 import { noSymlinks } from './exchange-paths';
 import { serializeJsonl } from './jsonl';
 import { getPaths, readMeta, readRecords } from './store';
-import type { MessageRecord } from './types';
+import { adaptIcuPlurals } from './translation-message';
+import type { ExportOptions, MessageRecord } from './types';
 
 export type HandoffOptions = { directory?: string; };
 type Manifest = {
@@ -59,7 +61,7 @@ function guide(root: string, source: string): string {
     'Input contains only currently missing translations and replaces the previous input set.\n' +
     'Output may contain previous results. Reuse valid translations for matching keys, then update output to match the current input exactly; remove obsolete output keys and files.\n' +
     'Input values are source strings. Keep every key and replace each value with a nonempty translated string.\n' +
-    'If context.json exists in the handoff root, use its context, notes, and metadata for the corresponding keys.\n' +
+    'If context.json exists in the handoff root, use its context, notes, metadata and templates for the corresponding keys. Each templates entry provides source wording in the target locale’s plural structure. Translate all branches.\n' +
     'Preserve ICU argument names, types, number/date styles, select keys, plural offsets and exact-number cases, and rich-text tags.\n' +
     'Translate ICU branch text; plural categories may change for the target language, but always include other.\n' +
     'Use valid UTF-8 JSON objects with no comments, duplicate keys, extra keys, or Markdown fences.\n' +
@@ -79,7 +81,7 @@ function checkLanguages(languages: string[]) {
 
 export async function exportHandoff(
   config: I18nConfig,
-  options: HandoffOptions = {},
+  options: ExportOptions = {},
   report?: Reporter,
 ): Promise<string> {
   const prepared = prepareConfig(config);
@@ -139,7 +141,12 @@ export async function exportHandoff(
     return key;
   };
   const files = new Map<string, string>();
-  const context: Record<string, unknown> = {};
+  const context: Record<
+    string,
+    { templates?: Record<string, string>; context?: string; notes?: string[]; meta?: MessageRecord['meta']; }
+  > = {};
+  const plural = options.plural ?? configuredConverter(config.converter, 'handoff')?.plural ??
+    config.translation?.plural ?? true;
   for (const language of prepared.languages.targets) {
     const paths = getPaths(prepared, language);
     const auto = await readRecords(paths.auto, messages);
@@ -162,12 +169,19 @@ export async function exportHandoff(
       const key = keyFor(item.id);
       input[key] = item.source;
       manifest.entries[key] = item.id;
-      if (item.context || item.notes.length || item.meta !== undefined) {
+      const template = adaptIcuPlurals(item.source, {
+        sourceLanguageId: prepared.languages.source,
+        targetLanguageId: language,
+        plural,
+      });
+      if (template !== item.source || item.context || item.notes.length || item.meta !== undefined) {
         context[key] = {
+          ...context[key],
           ...(item.context ? { context: item.context } : {}),
           ...(item.notes.length ? { notes: item.notes } : {}),
           ...(item.meta === undefined ? {} : { meta: item.meta }),
         };
+        if (template !== item.source) (context[key].templates ??= Object.create(null))[language] = template;
       }
     }
     manifest.languages[language] = {

@@ -30,6 +30,11 @@
       "import": "./dist/translators.mjs",
       "default": "./dist/translators.mjs"
     },
+    "./utils": {
+      "types": "./dist/utils.d.ts",
+      "import": "./dist/utils.mjs",
+      "default": "./dist/utils.mjs"
+    },
     "./converters": {
       "types": "./dist/converter-api.d.ts",
       "import": "./dist/converters.mjs",

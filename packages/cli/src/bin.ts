@@ -96,7 +96,7 @@ for (const [name, action] of [['translate', translateAuto], ['update', update]] 
   program.command(name).description(descriptions[name])
     .option(
       '--concurrency [value]',
-      'Maximum simultaneous translator calls (true: provider setting or 1, false: 1)',
+      'Maximum simultaneous translator calls (true: project or provider setting, default 1, false: 1)',
       parseConcurrency,
     )
     .action(async (options: { concurrency?: number | true; }) => {
@@ -114,19 +114,26 @@ program.command('lint').alias('hint')
   });
 
 for (const [name, action] of [['export', exportTranslations], ['import', importTranslations]] as const) {
-  program.command(`${name} <converter>`)
+  const exchange = program.command(`${name} <converter>`)
     .description(
       `${name === 'export' ? 'Export' : 'Import'} translations: json, csv, xliff, handoff, or a configured converter`,
     )
     .option(
       name === 'export' ? '--output <folder>' : '--input <folder>',
       'Exchange folder (default: <output>/<dirs.exports>/<converter>)',
-    )
-    .action(async (converter: string, options: { output?: string; input?: string; }) => {
-      await action(await loadConfig(), converter, reporter(), {
-        directory: options.output ?? options.input,
-      });
+    );
+  if (name === 'export') {
+    exchange.option('--plural', 'Adapt plural templates for each target locale').option(
+      '--no-plural',
+      'Omit plural templates',
+    );
+  }
+  exchange.action(async (converter: string, options: { output?: string; input?: string; plural?: boolean; }) => {
+    await action(await loadConfig(), converter, reporter(), {
+      directory: options.output ?? options.input,
+      ...(options.plural === undefined ? {} : { plural: options.plural }),
     });
+  });
 }
 
 for (const command of [program, ...program.commands]) {

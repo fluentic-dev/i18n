@@ -1,11 +1,11 @@
 import { DOMParser, type Element } from '@xmldom/xmldom';
 import { createHash } from 'node:crypto';
 import type { I18nConfig } from './config';
-import type { Reporter } from './events';
+import { configuredConverter, defineConverter } from './converter';
 import { parseExchangeJson } from './exchange-json';
 import { exportHandoff, importHandoff } from './handoff';
 import { recordId } from './store';
-import type { Converter, ConverterImportInput, ExchangeOptions, TranslationRecord } from './types';
+import type { Converter, ConverterImportInput, ConverterOptions, TranslationRecord } from './types';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -47,7 +47,7 @@ function fileText(input: ConverterImportInput, name: string): string {
   );
 }
 
-const json: Converter = {
+const json = {
   name: 'json',
   export: ({ items }) => ({ files: [{ path: 'messages.json', content: JSON.stringify(items, null, 2) + '\n' }] }),
   import: (input) => {
@@ -55,7 +55,7 @@ const json: Converter = {
     if (!Array.isArray(value)) throw new Error('Expected a JSON array of translation records');
     return value.map(record);
   },
-};
+} satisfies Converter;
 
 // RFC 4180 quoted fields, including embedded newlines and doubled quotes.
 function parseCsv(text: string): string[][] {
@@ -99,33 +99,38 @@ function parseCsv(text: string): string[][] {
   return rows;
 }
 
-const csv: Converter = {
+const csv = {
   name: 'csv',
-  export: ({ items }) => ({
-    files: [{
-      path: 'messages.csv',
-      content: [
-        ['context', 'source', 'translation'],
-        ...items.map((item) => [item.context ?? '', item.source, item.translation]),
-      ]
-        .map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\r\n') + '\r\n',
-    }],
-  }),
+  export: ({ items }) => {
+    const templates = items.some((item) => item.template !== undefined);
+    return {
+      files: [{
+        path: 'messages.csv',
+        content: [
+          ['context', 'source', 'translation', ...(templates ? ['template'] : [])],
+          ...items.map((
+            item,
+          ) => [item.context ?? '', item.source, item.translation, ...(templates ? [item.template ?? ''] : [])]),
+        ]
+          .map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\r\n') + '\r\n',
+      }],
+    };
+  },
   import: (input) => {
     const [header, ...rows] = parseCsv(fileText(input, 'messages.csv'));
     if (
-      !header || header.length !== 3 || new Set(header).size !== 3 ||
+      !header || header.length !== (header.includes('template') ? 4 : 3) || new Set(header).size !== header.length ||
       !['context', 'source', 'translation'].every((column) => header.includes(column))
     ) {
       throw new Error('CSV header must contain context,source,translation (each exactly once)');
     }
     return rows.map((row, index) => {
-      if (row.length !== header.length) throw new Error(`CSV row ${index + 2}: expected 3 fields`);
+      if (row.length !== header.length) throw new Error(`CSV row ${index + 2}: expected ${header.length} fields`);
       const field = (name: string) => row[header.indexOf(name)];
       return record({ context: field('context') || null, source: field('source'), translation: field('translation') });
     });
   },
-};
+} satisfies Converter;
 
 const namespace = 'urn:oasis:names:tc:xliff:document:1.2';
 function xml(value: string): string {
@@ -155,7 +160,7 @@ function textOnly(element: Element): string {
   }
   return element.textContent ?? '';
 }
-const xliff: Converter = {
+const xliff = {
   name: 'xliff',
   export: ({ sourceLanguageId, languageId, items }) => {
     if (!sourceLanguageId) throw new Error('XLIFF export requires sourceLanguageId');
@@ -168,6 +173,7 @@ const xliff: Converter = {
             xml(item.context)
           }</context></context-group>\n`
           : '') +
+        (item.template ? `        <note from="fluentic-template">${xml(item.template)}</note>\n` : '') +
         item.notes.map((note) => `        <note>${xml(note)}</note>\n`).join('') +
         '      </trans-unit>';
     }).join('\n');
@@ -221,44 +227,52 @@ const xliff: Converter = {
         source: textOnly(one(unit, 'source')),
         translation: textOnly(one(unit, 'target')),
         context: contexts.length ? textOnly(contexts[0]) : null,
-        notes: children(unit, 'note').map(textOnly),
+        notes: children(unit, 'note').filter((note) => note.getAttribute('from') !== 'fluentic-template').map(textOnly),
       });
     });
   },
-};
+} satisfies Converter;
 
-type FolderConverter = {
-  kind: 'folder';
-  export: (config: I18nConfig, options: ExchangeOptions, report?: Reporter) => Promise<void>;
-  import: (config: I18nConfig, options: ExchangeOptions, report?: Reporter) => Promise<void>;
-};
-type ResolvedConverter = { kind: 'records'; converter: Converter; builtin: boolean; } | FolderConverter;
-const builtins = new Map<string, ResolvedConverter>([
-  ...[json, csv, xliff].map((converter) =>
-    [converter.name, { kind: 'records', converter, builtin: true }] as [string, ResolvedConverter]
-  ),
-  ['handoff', {
-    kind: 'folder',
-    export: async (config, options, report) => {
-      await exportHandoff(config, options, report);
-    },
-    import: importHandoff,
-  }],
-]);
-
-export function resolveConverter(config: I18nConfig, name: string): ResolvedConverter {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)) throw new Error(`Invalid converter name: ${JSON.stringify(name)}`);
-  const configured = config.convert?.find((converter) => converter.name === name);
-  if (configured) return { kind: 'records', converter: configured, builtin: false };
-  const builtin = builtins.get(name);
-  if (!builtin) {
-    throw new Error(
-      `Unknown converter "${name}".\nAvailable formats: ${
-        [...new Set([...builtins.keys(), ...(config.convert ?? []).map((item) => item.name)])].join(', ')
-      }.\nChoose one of these formats, or register "${name}" in config.convert.`,
-    );
-  }
-  return builtin;
+export function createJsonConverter(options: ConverterOptions = {}) {
+  return defineConverter({ ...json, plural: options.plural });
+}
+export function createCsvConverter(options: ConverterOptions = {}) {
+  return defineConverter({ ...csv, plural: options.plural });
+}
+export function createXliffConverter(options: ConverterOptions = {}) {
+  return defineConverter({ ...xliff, plural: options.plural });
 }
 
-export { csv as csvConverter, json as jsonConverter, xliff as xliffConverter };
+// The handoff workflow operates on the whole directory, not individual locale files.
+export function createHandoffConverter(options: ConverterOptions = {}) {
+  return defineConverter({ name: 'handoff', kind: 'folder', plural: options.plural });
+}
+
+const builtins = [createJsonConverter(), createCsvConverter(), createXliffConverter(), createHandoffConverter()];
+export function resolveConverter(config: I18nConfig, name: string) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)) throw new Error(`Invalid converter name: ${JSON.stringify(name)}`);
+  const list = config.converter === undefined
+    ? []
+    : Array.isArray(config.converter)
+    ? config.converter
+    : [config.converter];
+  const configured = configuredConverter(config.converter, name);
+  const converter: Converter | undefined = configured ?? builtins.find((item) => item.name === name);
+  if (!converter) {
+    throw new Error(
+      `Unknown converter "${name}".\nAvailable formats: ${
+        [...new Set([...builtins, ...list].map((item) => item.name))].join(', ')
+      }.\nChoose one of these formats, or register "${name}" in config.converter.`,
+    );
+  }
+  if (
+    name === 'handoff' && 'kind' in converter && converter.kind === 'folder' && !converter.import && !converter.export
+  ) {
+    return { kind: 'folder', converter, export: exportHandoff, import: importHandoff } as const;
+  }
+  return {
+    kind: 'records',
+    converter,
+    builtin: !configured || builtins.some((item) => 'import' in item && item.import === converter.import),
+  } as const;
+}

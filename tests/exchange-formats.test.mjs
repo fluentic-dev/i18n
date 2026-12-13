@@ -5,7 +5,21 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { defineConfig, exportTranslations, extract, importTranslations } from '../packages/cli/dist/index.mjs';
+import {
+  createCsvConverter,
+  createHandoffConverter,
+  createJsonConverter,
+  createXliffConverter,
+} from '../packages/cli/dist/converters.mjs';
+import {
+  defineConfig,
+  defineConverter,
+  exportTranslations,
+  extract,
+  importTranslations,
+  validateConfig,
+} from '../packages/cli/dist/index.mjs';
+import { adaptIcuPlurals, createContextualIcuToXmlConverter, prepareXmlMessage } from '../packages/cli/dist/utils.mjs';
 
 const extensions = { json: 'json', csv: 'csv', xliff: 'xlf' };
 async function fixture(t) {
@@ -109,12 +123,12 @@ for (const format of Object.keys(extensions)) {
 }
 
 for (const name of ['json', 'csv', 'xliff', 'handoff']) {
-  test(`config.convert overrides ${name} for both operations and custom paths`, async (t) => {
+  test(`config.converter overrides ${name} for both operations and custom paths`, async (t) => {
     const f = await fixture(t);
     const calls = [];
     const config = {
       ...f.config,
-      convert: [{
+      converter: [{
         name,
         export: ({ languageId, sourceLanguageId }) => {
           calls.push(`export:${sourceLanguageId}:${languageId}`);
@@ -134,7 +148,7 @@ for (const name of ['json', 'csv', 'xliff', 'handoff']) {
   });
   test(`${name} configured override does not fall back for absent methods`, async (t) => {
     const f = await fixture(t);
-    const config = { ...f.config, convert: [{ name }] };
+    const config = { ...f.config, converter: [{ name }] };
     await assert.rejects(exportTranslations(config, name), /does not provide an export function/);
     await assert.rejects(importTranslations(config, name), /does not provide an import function/);
   });
@@ -204,7 +218,7 @@ test('path traversal and converter output symlinks are rejected', async (t) => {
   await assert.rejects(
     exportTranslations({
       ...f.config,
-      convert: [{ name: 'custom', export: () => ({ files: [{ path: '../../escape', content: 'no' }] }) }],
+      converter: [{ name: 'custom', export: () => ({ files: [{ path: '../../escape', content: 'no' }] }) }],
     }, 'custom'),
     /invalid or duplicate path/,
   );
@@ -230,11 +244,129 @@ test('CLI routes built-ins and overrides with custom and default path reporting'
     configFile,
     `export default {...${
       JSON.stringify(f.config)
-    },[Symbol.for('@fluentic/i18n-cli/config')]:true,convert:[{name:'handoff',export:()=>({files:[{path:'override.txt',content:'overridden'}]}),import:()=>[]}]};`,
+    },[Symbol.for('@fluentic/i18n-cli/config')]:true,converter:[{name:'handoff',export:()=>({files:[{path:'override.txt',content:'overridden'}]}),import:()=>[]}]};`,
   );
   assert.match(
     (await run('--verbose', 'export', 'handoff', '--output', path.join(f.root, 'override'))).stdout,
     /override.txt/,
   );
   assert.match((await run('import', 'handoff', '--input', path.join(f.root, 'override'))).stdout, /Imported:/);
+});
+
+const original = '{n, plural, one {# item} other {# items}}';
+const adapted = '{n, plural, one {# item} few {# items} other {# items}}';
+async function pluralFixture(t) {
+  const f = await fixture(t);
+  const config = { ...f.config, languages: { source: 'en', targets: ['hr'] }, translation: { plural: false } };
+  await writeFile(
+    path.join(f.root, 'src/messages.ts'),
+    "import {t} from '@fluentic/i18n'; t.text('" + original + "');",
+  );
+  await extract(config);
+  const rows = JSON.stringify([original, adapted]) + '\n';
+  await writeFile(f.manual('hr'), rows);
+  return { ...f, config, rows };
+}
+
+test('converter factories add guidance without changing source, existing translation or imported identity', async (t) => {
+  for (const create of [createJsonConverter, createCsvConverter, createXliffConverter]) {
+    const f = await pluralFixture(t);
+    const converter = create({ plural: true });
+    const config = { ...f.config, converter };
+    const options = { directory: f.directory };
+    await exportTranslations(config, converter.name, undefined, options);
+    const text = await readFile(f.file(converter.name, 'hr'), 'utf8');
+    assert.ok(text.includes(original));
+    assert.equal(text.split(adapted).length, 3);
+    await importTranslations(config, converter.name, undefined, options);
+    assert.equal(await readFile(f.manual('hr'), 'utf8'), f.rows);
+    await exportTranslations(config, converter.name, undefined, { ...options, plural: false });
+    assert.equal((await readFile(f.file(converter.name, 'hr'), 'utf8')).split(adapted).length, 2);
+  }
+});
+
+test('custom converter inherits project plural options with per-format overrides', async (t) => {
+  const f = await pluralFixture(t);
+  for (
+    const [project, setting, expected] of [
+      [undefined, undefined, adapted],
+      [true, false, undefined],
+      [false, true, adapted],
+      [false, undefined, undefined],
+      [true, { expand: false }, undefined],
+    ]
+  ) {
+    const converter = defineConverter({
+      name: 'custom',
+      plural: setting,
+      export: ({ items }) => {
+        assert.equal(items[0].template, expected);
+        assert.equal(items[0].source, original);
+        return { files: [] };
+      },
+    });
+    await exportTranslations({ ...f.config, translation: { plural: project }, converter }, 'custom');
+  }
+  assert.throws(() => defineConverter({ name: 'bad', plural: { expand: 'no' } }), /plural.expand/);
+  assert.throws(
+    () => validateConfig({ ...f.config, converter: [createJsonConverter(), createJsonConverter()] }),
+    /duplicates/,
+  );
+});
+
+test('handoff factory supports overrides without replacing the folder workflow', async (t) => {
+  const f = await pluralFixture(t);
+  await writeFile(f.manual('hr'), JSON.stringify([original, '']) + '\n');
+  const config = { ...f.config, converter: createHandoffConverter({ plural: true }) };
+  await exportTranslations(config, 'handoff', undefined, { directory: f.directory });
+  const context = JSON.parse(await readFile(path.join(f.directory, 'context.json'), 'utf8'));
+  assert.equal(Object.values(context)[0].templates.hr, adapted);
+  await exportTranslations(config, 'handoff', undefined, { directory: f.directory, plural: false });
+  await assert.rejects(readFile(path.join(f.directory, 'context.json')), { code: 'ENOENT' });
+});
+
+test('plural guidance and contextual translation agree on source-language forms', () => {
+  const source = '{n, plural, one {# trošak} few {# troška} other {# troškova}}';
+  const options = { sourceLanguageId: 'hr', targetLanguageId: 'en' };
+  const text = adaptIcuPlurals(source, options);
+  assert.equal(text, '{n, plural, one {# trošak} other {# troškova}}');
+  const message = prepareXmlMessage(source, { ...options, icu: createContextualIcuToXmlConverter() });
+  assert.match(message.text, />5<\/icu> troškova/);
+  assert.equal(message.restore(message.text), text);
+  assert.throws(
+    () => adaptIcuPlurals('{n,plural,one {{arg}} other {#}}', { sourceLanguageId: 'en', targetLanguageId: 'id' }),
+    /structure differs/,
+  );
+});
+
+test('CLI export flags override project plural settings only when specified', async (t) => {
+  const f = await pluralFixture(t);
+  const configFile = path.join(f.root, 'i18n.config.mjs');
+  const bin = path.resolve('packages/cli/dist/bin.mjs');
+  for (
+    const [plural, flags, expected] of [
+      [false, [], false],
+      [false, ['--plural'], true],
+      [true, ['--no-plural'], false],
+      [true, [], true],
+    ]
+  ) {
+    const config = { ...f.config, translation: { plural } };
+    await writeFile(
+      configFile,
+      `export default {...${JSON.stringify(config)},[Symbol.for('@fluentic/i18n-cli/config')]:true};`,
+    );
+    await promisify(execFile)(process.execPath, [
+      bin,
+      '--config',
+      configFile,
+      'export',
+      'json',
+      '--output',
+      f.directory,
+      ...flags,
+    ]);
+    const [record] = JSON.parse(await readFile(f.file('json', 'hr'), 'utf8'));
+    assert.equal(record.template, expected ? adapted : undefined);
+  }
 });

@@ -4,9 +4,13 @@ Public tooling contracts for extracting messages, maintaining normalized catalog
 
 The package keeps translation providers and format converters as functions. The CLI orchestrator owns matching, merging, diagnostics, and file layout.
 
+The optional top-level `meta` field on `defineConfig` accepts any JSON value. For example, a project script that imports the config can read `meta: { team: 'localization' }`. The CLI ignores this field during extraction, translation, linting and merge. It does not copy it into `translations/meta.jsonl` or send it to providers. To attach context to individual messages, use message-level notes or metadata.
+
 ## Automatic translation formats
 
-Use `defineTranslator({ xml, translate })`. The top-level `tag` option was removed in beta.10. Omit `xml` or set it to `false` for literal text chunks (Google). Use `xml: true` for a whole protected XML document per message. Both `xml.tag` and `xml.icu` accept a `TranslatorXmlConverter`, either a string transform or an object with `encode` and optional `decode`. Converter callbacks use a single object argument. Use `example: ({ node, fallback }) => fallback` to keep the default temporary placeholder text or omit the callback entirely. The CLI root exports `createXmlToXmlConverter`, `createIcuToXmlConverter`, `createContextualIcuToXmlConverter` (used by DeepL) and `createRawIcuConverter`. For original source passthrough use `xml: { enabled: false, icu: createRawIcuConverter() }`. Preview and reverse conversion with `prepareXmlMessage` or `prepareXmlDocument`. Core owns each message's mapping, restores nested syntax and validates results before saving them to `auto.jsonl`. Existing translations are skipped.
+Set `translator` or `getTranslator` at the root of `defineConfig`. Use `translation: { batch: 30, concurrency: 2, plural: true }` for project overrides. Each supplied field replaces its provider setting, including the entire `plural` object. Use `plural: false` to keep the source categories or `plural: { expand: false }` to remove unsupported categories only. Raw ICU mode defaults to no adaptation.
+
+Use `defineTranslator({ xml, translate })`. The top-level `tag` option was removed in beta.10. Omit `xml` or set it to `false` for literal text chunks (Google). Use `xml: true` for a whole protected XML document per message. Both `xml.tag` and `xml.icu` accept a `TranslatorXmlConverter`, either a string transform or an object with `encode` and optional `decode`. Use `({ render }) => render({ tag: 'var' })` to customize the element while core handles IDs and children. Use `example: ({ node, defaultValue }) => defaultValue` to keep the default temporary placeholder text or omit the callback entirely. `@fluentic/i18n-cli/utils` exports the XML and ICU helpers, converter types and factories including `createXmlToXmlConverter`, `createIcuToXmlConverter`, `createContextualIcuToXmlConverter` (used by DeepL) and `createRawIcuConverter`. For original source passthrough use `xml: { enabled: false, icu: createRawIcuConverter() }`. Protected XML and literal mode use both source and target plural rules to select branch wording. The contextual converter supplies locale-specific sample counts for `#`. Preview and reverse conversion with `prepareXmlMessage` or `prepareXmlDocument`. Core owns each message's mapping, restores nested syntax and validates results before saving them to `auto.jsonl`. Existing translations are skipped.
 
 ## Command output
 
@@ -32,12 +36,18 @@ JSON writes `<locale>/messages.json` as an array of translation records. CSV wri
 
 All exchange commands print their exchange folder relative to the working directory when shorter, marked `(default)` when no CLI folder option is supplied. The default is `<output>/<dirs.exports>/<converter>`. Explicit folder options also work for custom converters. JSON/CSV/XLIFF include all current messages and effective translations; `handoff` exports only missing translations. General imports validate all locale files and source identities before writing, but do not apply the handoff's snapshot/ICU checks. Partial rows are supported; an empty translation clears the manual entry. Import retains the source catalog's notes and metadata.
 
-`config.convert` overrides built-ins by exact name. The first matching entry wins for the whole converter; missing methods do not fall back to the built-in. This includes overrides of `handoff`. Additional names register custom formats. `catalogFormat` and `translator` remain separate application configuration.
+Use `converter` for one converter or an array. Import `defineConverter` from `@fluentic/i18n-cli` for custom formats. Import `createJsonConverter`, `createCsvConverter`, `createXliffConverter` and `createHandoffConverter` from `@fluentic/i18n-cli/converters` to configure built-ins.
+
+Export uses `translation.plural` by default. Set `plural` on a converter to override it for that format. A command-line `--plural` or `--no-plural` flag takes precedence for one export. The programmatic equivalent is `exportTranslations(config, 'csv', undefined, { plural: false })`. Each override replaces the whole plural setting. With no setting, adaptation is enabled.
+
+When a target needs different plural branches, the CLI adds a translation template alongside the unchanged source and translation. JSON and custom converters receive `item.template`, CSV gets a `template` column, XLIFF gets a note marked `from="fluentic-template"`, and handoff adds `templates[languageId]` to the message in `context.json`. These are suggestions in the source language. Edit the translation field or handoff output. Built-in importers ignore template text.
+
+`config.converter` overrides built-ins by exact name. Duplicate names are rejected. Missing methods do not fall back to the built-in. This includes overrides of `handoff`. Additional names register custom formats. `catalogFormat` and `translator` remain separate application configuration.
 
 ```ts
 export default defineConfig({
   languages: { source: 'en', targets: ['fr'] },
-  convert: [{ name: 'json', export: myJsonExport, import: myJsonImport }],
+  converter: [{ name: 'json', export: myJsonExport, import: myJsonImport }],
 });
 ```
 

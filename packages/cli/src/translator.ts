@@ -1,5 +1,6 @@
 import { validateXml } from './translator-xml';
 import type { DefinedTranslator, TranslationRequest, Translator, TranslatorOptions } from './types';
+import { validateTranslationOptions } from './validate-translators';
 
 /** Invoke a translator with an already prepared request. */
 export function applyTranslator(translator: Translator, request: TranslationRequest) {
@@ -8,19 +9,14 @@ export function applyTranslator(translator: Translator, request: TranslationRequ
 
 export function defineTranslator(options: TranslatorOptions): DefinedTranslator {
   validateXml(options, 'translator');
-  const batch = options.batch === false ? false : options.batch ?? 50;
-  if (batch !== false && (!Number.isInteger(batch) || batch < 1)) {
-    throw new Error('Translator batch must be a positive integer or false');
-  }
-  const concurrency = options.concurrency === undefined ? 1 : options.concurrency;
-  if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
-    throw new Error('Translator concurrency must be a positive integer');
-  }
+  validateTranslationOptions(options, 'translator');
+  if (typeof options.translate !== 'function') throw new Error('translator.translate must be a function');
   return Object.freeze({
-    concurrency,
+    concurrency: options.concurrency ?? 1,
+    plural: options.plural,
     translate: options.translate,
     support: options.support,
-    batch,
+    batch: options.batch ?? 50,
     xml: options.xml ?? false,
   });
 }

@@ -132,7 +132,7 @@ test('compiled CLI keeps review files readable and converter exports retain sour
       output: path.join(directory, 'data'),
       languages: { source: 'en', targets: ['fr'] },
       files: { includes: ['src/*.ts'] },
-      convert: [{
+      converter: [{
         name: 'review',
         export: ({ items }) => {
           exported = items;

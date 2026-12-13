@@ -5,7 +5,7 @@ sidebar_label: Import & export
 
 # Import and export translations
 
-Exchange formats move readable translations between Fluentic and external tools. Built-in `json`, `csv`, `xliff`, and `handoff` formats work without `config.convert`. Runtime catalog generation (`catalogFormat`) and automatic translation providers (`translator`) remain separate application configuration.
+Exchange formats move readable translations between Fluentic and external tools. Built-in `json`, `csv`, `xliff`, and `handoff` formats work without `config.converter`. Runtime catalog generation (`catalogFormat`) and automatic translation providers (`translator`) remain separate application configuration.
 
 ## Quick export and import
 
@@ -44,30 +44,56 @@ pnpm exec fluentic-i18n import handoff --input ./translation-handoff
 pnpm exec fluentic-i18n merge
 ```
 
-Export writes only missing translations as minimal `input/<locale>.json` dictionaries. For example, `{"m0":"Pay {amount}"}` becomes `{"m0":"Payer {amount}"}` in `output/fr.json`. The agent preserves every key and writes all matching locale files. A shared optional `context.json` contains message context, notes, and metadata. `manifest.json` records source identities and snapshots for the importer; the agent leaves it untouched.
+Export writes only missing translations as minimal `input/<locale>.json` dictionaries. For example, `{"m0":"Pay {amount}"}` becomes `{"m0":"Payer {amount}"}` in `output/fr.json`. The agent preserves every key and writes all matching locale files. A shared optional `context.json` contains message context, notes, metadata and locale-specific plural templates. `manifest.json` records source identities and snapshots for the importer; the agent leaves it untouched.
 
 The CLI prints a ready-to-copy guide with absolute folder paths and JSON/ICU rules. Import validates the complete batch before writing any manual translations, including duplicate keys, missing/extra files and keys, nonempty string values, ICU syntax, placeholders, tags, and formatting contracts. Locale-specific plural categories are allowed. Identical source and translated text produces a warning, since names may legitimately stay unchanged. Structural validation cannot judge translation quality.
 
 On output errors, import prints a correction prompt with file/key diagnostics. Paste it back into the agent and rerun import after correction. If source messages or translation layers changed, run `extract` and export a fresh handoff instead. Every export replaces `input/` with only currently missing entries and refreshes the manifest and optional context. Existing `output/` files are preserved for the agent to reuse and update. Matching source identities retain their short keys; retired keys are never reused for different messages. The agent must reconcile output with the current input, removing obsolete keys/files before import. When nothing is missing, export leaves `input/` empty, preserves output, and reports no work. Reuse the same handoff folder for later exports. Without folder options, both commands use `<output>/<dirs.exports>/handoff`, normally `i18n/data/exports/handoff`. Imports stage all writes and use per-file atomic replacement with rollback on write failure; avoid concurrent catalog writers during import. Run `merge` separately after a successful import.
 
+## Plural templates
+
+Export uses `translation.plural` by default. Set `plural` on a converter to override it for that format. A command-line `--plural` or `--no-plural` flag takes precedence for one export. The programmatic equivalent is `exportTranslations(config, 'csv', undefined, { plural: false })`. Each override replaces the whole plural setting. With no setting, adaptation is enabled.
+
+When a target needs different plural branches, the CLI adds a translation template alongside the unchanged source and translation. JSON and custom converters receive `item.template`, CSV gets a `template` column, XLIFF gets a note marked `from="fluentic-template"`, and handoff adds `templates[languageId]` to the message in `context.json`. These are suggestions in the source language. Edit the translation field or handoff output. Built-in importers ignore template text.
+
+For example, exporting `{n, plural, one {# item} other {# items}}` from English to Croatian produces the template `{n, plural, one {# item} few {# items} other {# items}}`. The shared `adaptIcuPlurals(source, { sourceLanguageId: 'en', targetLanguageId: 'hr' })` helper is available from `@fluentic/i18n-cli/utils`.
+
 ## Override a built-in or add a converter
 
-Import built-in converter objects `jsonConverter`, `csvConverter`, and `xliffConverter` from `@fluentic/i18n-cli/converters` to call them directly or reuse them in custom converters. The CLI still selects built-in formats by name without configuration. Shared types (`Converter`, `ConverterInput`, `ConverterOutput`, `ConverterImportInput`) and programmatic commands (`exportTranslations`, `importTranslations`) live at `@fluentic/i18n-cli`.
+When upgrading from beta.9, rename `convert` to `converter` and replace imports such as `jsonConverter` with calls such as `createJsonConverter()`.
+
+The CLI registers all four formats automatically. To change their settings, pass one converter or an array to `defineConfig`.
 
 ```ts
-import { csvConverter, jsonConverter, xliffConverter } from '@fluentic/i18n-cli/converters';
+import { defineConfig } from '@fluentic/i18n-cli';
+import {
+  createCsvConverter,
+  createHandoffConverter,
+  createJsonConverter,
+  createXliffConverter,
+} from '@fluentic/i18n-cli/converters';
+
+export default defineConfig({
+  languages: { source: 'en', targets: ['hr', 'fr'] },
+  translation: { plural: true },
+  converter: [
+    createCsvConverter({ plural: false }),
+    createXliffConverter({ plural: { expand: false } }),
+    createJsonConverter(),
+    createHandoffConverter(),
+  ],
+});
 ```
 
-These are converter objects with `name`, `export`, and `import` members. `handoff` remains a folder workflow, available through the root `exportHandoff` and `importHandoff` helpers.
+A configured name replaces the entire built-in. Duplicate configured names are rejected. Missing callbacks cause that operation to fail. The handoff factory configures the built-in folder workflow. A custom record converter named `handoff` replaces the workflow.
 
-Entries in `config.convert` take precedence by exact name. For example, a converter named `json` replaces the built-in JSON converter; one named `handoff` replaces that whole workflow with your configured per-locale converter. If an override lacks an import or export callback, that operation fails instead of falling back to the built-in. The first matching config entry is used.
-
-This example explicitly overrides `json`. It is optional: remove `convert: [json]` to use the built-in again.
+This example explicitly overrides `json`. It is optional: remove `converter: json` to use the built-in again.
 
 ```ts title="i18n.config.ts"
-import { type Converter, defineConfig, type TranslationRecord } from '@fluentic/i18n-cli';
+import { defineConfig, defineConverter, type TranslationRecord } from '@fluentic/i18n-cli';
 
-const json: Converter = {
+const json = defineConverter({
+  plural: false,
   name: 'json',
   export: ({ items }) => ({
     files: [{ path: 'messages.json', content: JSON.stringify(items, null, 2) }],
@@ -93,12 +119,12 @@ const json: Converter = {
     }
     return records as TranslationRecord[];
   },
-};
+});
 
 export default defineConfig({
   languages: { source: 'en', targets: ['fr'] },
   files: { includes: ['src/**/*.{ts,tsx}'] },
-  convert: [json],
+  converter: json,
 });
 ```
 

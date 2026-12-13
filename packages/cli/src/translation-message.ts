@@ -9,13 +9,9 @@ import {
   isRawIcu,
   validateXml,
 } from './translator-xml';
-import type {
-  TranslatorXmlConverter,
-  TranslatorXmlOptions,
-  XmlCodec,
-  XmlConverterContext,
-  XmlConverterNode,
-} from './types';
+import type { TranslatorXmlConverter, XmlCodec, XmlConverterContext, XmlConverterNode } from './translator-xml-types';
+import type { TranslationOptions, TranslatorXmlOptions } from './types';
+import { validateTranslationOptions } from './validate-translators';
 
 type Slot = {
   data: XmlConverterNode;
@@ -26,10 +22,68 @@ type Slot = {
 };
 type Part = Slot | { text: string; plural: boolean; };
 
+// Prefer small integers, then try fractions and the million forms used by Romance languages.
+const samples = [
+  1,
+  2,
+  3,
+  4,
+  5,
+  0,
+  ...Array.from({ length: 195 }, (_, i) => i + 6),
+  1.5,
+  0.1,
+  2.1,
+  1000,
+  1000000,
+  2000000,
+];
+const categoryOrder = ['zero', 'one', 'two', 'few', 'many', 'other'];
+
+function pluralExamples(
+  locale: string,
+  type: Intl.PluralRuleType,
+  offset: number,
+  keys: string[],
+  sourceLocale?: string,
+) {
+  const rules = new Intl.PluralRules(locale.replaceAll('_', '-'), { type });
+  const categories = new Set<string>(rules.resolvedOptions().pluralCategories);
+  const exact = new Set(keys.filter((key) => key.startsWith('=')).map((key) => Number(key.slice(1))));
+  const sourceRules = sourceLocale ? new Intl.PluralRules(sourceLocale.replaceAll('_', '-'), { type }) : undefined;
+  const examples = new Map<string, number>();
+  const matched = new Set<string>();
+  for (const n of samples) {
+    if (exact.has(n + offset)) continue;
+    const category = rules.select(n);
+    const agrees = !sourceRules || sourceRules.select(n) === category;
+    if (
+      !examples.has(category) || (agrees && !matched.has(category)) ||
+      (category === 'few' && n === 3 && (agrees || !matched.has(category)))
+    ) examples.set(category, n);
+    if (agrees) matched.add(category);
+    if (matched.size === categories.size && n !== 2) break;
+  }
+  function sourceKey(category: string) {
+    const n = examples.get(category);
+    if (n === undefined || !sourceRules || category.startsWith('=')) return category;
+    const key = sourceRules.select(n);
+    return keys.includes(key) ? key : 'other';
+  }
+  return { categories, examples, sourceKey };
+}
+
 // Only local slots contain ICU syntax. Even user tags named "icu" become rich slots.
-function template(source: string, locale: string | undefined, raw: boolean) {
+function template(
+  source: string,
+  locale: string | undefined,
+  raw: boolean,
+  pluralOption: TranslationOptions['plural'],
+  sourceLocale?: string,
+) {
+  const options = typeof pluralOption === 'object' ? pluralOption : { enabled: pluralOption ?? !raw };
   let next = 0;
-  function build(elements: MessageFormatElement[], plural?: { key: string; offset: number; }): Part[] {
+  function build(elements: MessageFormatElement[], plural?: { key: string; offset: number; sample?: number; }): Part[] {
     return elements.map((element): Part => {
       const { start, end } = element.location!;
       if (element.type === TYPE.literal) {
@@ -47,11 +101,15 @@ function template(source: string, locale: string | undefined, raw: boolean) {
         };
       }
       if (element.type === TYPE.plural || element.type === TYPE.select) {
-        const categories = !raw && locale && element.type === TYPE.plural
-          ? new Set<string>(
-            new Intl.PluralRules(locale, { type: element.pluralType }).resolvedOptions().pluralCategories,
+        const rules = options.enabled !== false && locale && element.type === TYPE.plural
+          ? pluralExamples(
+            locale,
+            element.pluralType ?? 'cardinal',
+            element.offset,
+            Object.keys(element.options),
+            sourceLocale,
           )
-          : null;
+          : undefined;
         // Numeric select keys can be enumerated out of source order.
         const entries = Object.entries(element.options).sort(([, a], [, b]) =>
           a.location!.start.offset - b.location!.start.offset
@@ -65,14 +123,33 @@ function template(source: string, locale: string | undefined, raw: boolean) {
           const location = option.location!;
           const selector = source.slice(cursor, location.start.offset + 1);
           cursor = location.end.offset;
-          if (categories && !key.startsWith('=') && !categories.has(key)) continue;
-          children.push({
-            data: { type: 'option', id: String(next++), key },
-            source: selector.trimStart() + source.slice(location.start.offset + 1, location.end.offset),
-            open: children.length ? selector : selector.trimStart(),
-            close: '}',
-            children: build(option.value, element.type === TYPE.plural ? { key, offset: element.offset } : undefined),
-          });
+          if (rules && !key.startsWith('=') && !rules.categories.has(key)) continue;
+          // Give every target form its own bindings, including nested ICU and rich tags.
+          const missing = rules && options.expand !== false && key === 'other'
+            ? categoryOrder.filter((k) => rules.categories.has(k) && !Object.hasOwn(element.options, k))
+            : [];
+          for (const branch of [...missing, key]) {
+            if (next > 10000) throw new Error('ICU message exceeds the expanded placeholder limit');
+            const header = branch !== key
+              ? ' ' + branch + ' {'
+              : missing.length
+              ? ' ' + selector.trimStart()
+              : selector;
+            const input = element.options[rules?.sourceKey(branch) ?? branch] ?? option;
+            const span = input.location!;
+            children.push({
+              data: { type: 'option', id: String(next++), key: branch },
+              source: header.trimStart() + source.slice(span.start.offset + 1, span.end.offset),
+              open: children.length ? header : header.trimStart(),
+              close: '}',
+              children: build(
+                input.value,
+                element.type === TYPE.plural
+                  ? { key: branch, offset: element.offset, sample: rules?.examples.get(branch) }
+                  : undefined,
+              ),
+            });
+          }
         }
         const data: XmlConverterNode = element.type === TYPE.select
           ? { type: 'select', id, name: element.value }
@@ -86,7 +163,7 @@ function template(source: string, locale: string | undefined, raw: boolean) {
       }
       const open = fragment;
       const data: XmlConverterNode = element.type === TYPE.pound
-        ? { type: 'pound', id, key: plural!.key, offset: plural!.offset }
+        ? { type: 'pound', id, ...plural! }
         : element.type === TYPE.argument
         ? { type: 'argument', name: element.value, id }
         : {
@@ -109,6 +186,26 @@ function template(source: string, locale: string | undefined, raw: boolean) {
   }
   const parts = build(parseIcu(source));
   return raw ? flatten(parts) : parts;
+}
+
+function rawText(parts: Part[]): string {
+  return parts.map((part) => 'text' in part ? part.text : part.open + rawText(part.children) + part.close).join('');
+}
+
+/** Build target plural branches while preserving the original ICU spelling and quoted literals. */
+export function adaptIcuPlurals(source: string, { sourceLanguageId, targetLanguageId, plural = true }: {
+  sourceLanguageId?: string;
+  targetLanguageId: string;
+  plural?: TranslationOptions['plural'];
+}) {
+  validateTranslationOptions({ plural }, 'message');
+  if (
+    !plural || (typeof plural === 'object' && plural.enabled === false) ||
+    !/,\s*(plural|selectordinal)\s*,/.test(source)
+  ) return source;
+  const adapted = rawText(template(source, targetLanguageId, true, plural, sourceLanguageId));
+  if (adapted !== source) validateAutoTranslation(source, adapted);
+  return adapted;
 }
 
 // Include shared words such as "not changed" in each subject's translation.
@@ -166,7 +263,7 @@ function xmlMessage(parts: Part[], options: TranslatorXmlOptions, document = fal
       text: part.source,
       node: Object.freeze(node),
       children,
-      wrap({ example, ...template } = {}) {
+      render({ example, ...template } = {}) {
         if (container && example !== undefined) throw new Error('Only leaf placeholders can have examples');
         const write = elementWriter(template, node.type === 'tag' ? 'tag' : 'icu');
         generated = { ...write(node.id, children ?? (example ? escapeXml(example) : undefined)), example };
@@ -199,7 +296,18 @@ function xmlMessage(parts: Part[], options: TranslatorXmlOptions, document = fal
   function restoreExample(node: Element, slot: Slot, example: string, plural: boolean) {
     if (node.childNodes.length !== 1 || node.firstChild?.nodeType !== 3) invalid();
     const text = node.textContent ?? '';
-    const pieces = text.split(example);
+    // DeepL localizes decimal marks and digit grouping inside protected sample elements.
+    let value = text;
+    if (slot.data.type === 'pound') {
+      if (/^-?\d+\.\d+$/.test(example)) value = text.replace(example.replace('.', ','), example);
+      if (/^\d{7,}$/.test(example)) {
+        value = text.replace(
+          /\d{1,3}([.,\p{Zs}])\d{3}(?:\1\d{3})+/gu,
+          (group) => group.replace(/\D/g, '') === example ? example : group,
+        );
+      }
+    }
+    const pieces = value.split(example);
     if (pieces.length === 2 && !pieces.some((piece) => /[{}\d]/.test(piece))) {
       return escapeIcu(pieces[0], plural) + slot.open + escapeIcu(pieces[1], plural);
     }
@@ -270,11 +378,18 @@ function xmlMessage(parts: Part[], options: TranslatorXmlOptions, document = fal
 /** Protect one ICU message. Keep this result together with its provider response. */
 export function prepareXmlMessage(
   source: string,
-  options: Pick<TranslatorXmlOptions, 'tag' | 'icu'> & { targetLanguageId?: string; } = {},
+  options: Pick<TranslatorXmlOptions, 'tag' | 'icu'> & Pick<TranslationOptions, 'plural'> & {
+    targetLanguageId?: string;
+    sourceLanguageId?: string;
+  } = {},
 ) {
   validateXml({ xml: options }, 'message');
+  validateTranslationOptions({ plural: options.plural }, 'message');
   const raw = isRawIcu(options.icu);
-  const message = xmlMessage(template(source, options.targetLanguageId, raw), options);
+  const message = xmlMessage(
+    template(source, options.targetLanguageId, raw, options.plural, options.sourceLanguageId),
+    options,
+  );
   return {
     text: message.text,
     restore(value: string) {
@@ -316,15 +431,22 @@ export function prepareXmlDocument(source: string, options: Pick<TranslatorXmlOp
   };
 }
 
-export function prepareMessage(source: string, locale: string, xml: boolean | TranslatorXmlOptions) {
+export function prepareMessage(
+  source: string,
+  locale: string,
+  xml: boolean | TranslatorXmlOptions,
+  plural?: TranslationOptions['plural'],
+  sourceLanguageId?: string,
+) {
   const options = typeof xml === 'boolean' ? { enabled: xml } : xml;
   if (options.enabled !== false) {
-    const message = prepareXmlMessage(source, { ...options, targetLanguageId: locale });
+    const message = prepareXmlMessage(source, { ...options, targetLanguageId: locale, plural, sourceLanguageId });
     return { chunks: [message.text], restore: ([value]: string[]) => message.restore(value) };
   }
   if (isRawIcu(options.icu)) {
+    const adapt = plural === true || (typeof plural === 'object' && plural.enabled !== false);
     return {
-      chunks: [source],
+      chunks: [adapt ? rawText(template(source, locale, true, plural, sourceLanguageId)) : source],
       restore: ([value]: string[]) => {
         validateAutoTranslation(source, value);
         validateRawTranslation(source, value, locale);
@@ -332,7 +454,7 @@ export function prepareMessage(source: string, locale: string, xml: boolean | Tr
       },
     };
   }
-  const parts = template(source, locale, false);
+  const parts = template(source, locale, false, plural, sourceLanguageId);
   const chunks: string[] = [];
   const pieces: Array<string | ((values: string[]) => string)> = [];
   function split(parts: Part[]) {

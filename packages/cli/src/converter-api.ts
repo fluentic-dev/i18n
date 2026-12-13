@@ -1,1 +1,1 @@
-export { csvConverter, jsonConverter, xliffConverter } from './converters';
+export { createCsvConverter, createHandoffConverter, createJsonConverter, createXliffConverter } from './converters';

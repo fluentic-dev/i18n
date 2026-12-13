@@ -125,7 +125,8 @@ See [project lint configuration](./lint#configure-lint-in-your-project) for call
 | `hashes`                 | Hash output is enabled unless set to `false`                                                          |
 | `translator`             | Optional translator or ordered fallback array                                                         |
 | `env`                    | `i18n.env` + `i18n.env.local` beside the config; set one path or `false`                              |
-| `convert`                | Optional named converters; matching names override built-ins                                          |
+| `translation`            | Project defaults for batching, concurrency and plural adaptation                                      |
+| `converter`              | One named converter or an array. Matching names override built-ins                                    |
 | `meta`                   | Accepted by the config type; currently not applied to extracted records                               |
 | `lint.parameterChecks`   | `true`; configure `msg`, `jsx`, `text`, and `translation` checks with booleans or `{ enabled, skip }` |
 | `lint.forbiddenMessages` | Optional source-message rules; one rule or an array, with exact/contains matching or callbacks        |
@@ -136,7 +137,7 @@ See [read-only lint checks](./overview#read-only-lint-checks) for matching rules
 
 ## Build-time configuration
 
-Omit `translator` for a manual-only workflow. `update` still extracts and merges; it makes no provider requests. Export/import commands include `json`, `csv`, `xliff`, and `handoff`; no `convert` entry is required for these. Register a matching name in `convert` to override a built-in, or a new name to add another format. See [converters](./formats).
+Omit `translator` for a manual-only workflow. `update` still extracts and merges; it makes no provider requests. Export/import commands include `json`, `csv`, `xliff`, and `handoff`; no `converter` entry is required for these. Register a matching name in `converter` to override a built-in, or a new name to add another format. See [converters](./formats).
 
 Import the CLI only in tooling, configuration, or build scripts. Load the resulting merged catalogs with the runtime package. Provider credentials belong in the environment of the CLI process.
 

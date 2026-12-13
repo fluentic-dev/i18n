@@ -1,10 +1,11 @@
 import type { MessageMatchRule, ParameterChecks } from '@fluentic/i18n-compiler';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { validateConverter } from './converter';
 import { displayPath } from './display-path';
 import { contextualError } from './errors';
-import type { Converter, JsonValue, TranslationRequest, Translator } from './types';
-import { validateTranslators } from './validate-translators';
+import type { Converter, JsonValue, TranslationOptions, TranslationRequest, Translator } from './types';
+import { validateTranslationOptions, validateTranslators } from './validate-translators';
 
 export type { MessageMatchRule, ParameterCheck, ParameterChecks, ParameterSkipRule } from '@fluentic/i18n-compiler';
 
@@ -40,12 +41,14 @@ export type I18nConfig = {
   root?: string;
   output?: string;
   languages: { source: string; targets: string[]; };
+  /** Project overrides for automatic translation. Each supplied field replaces the provider setting. */
+  translation?: TranslationOptions;
   /** Ordered translation providers. The first provider supporting a language pair is used. */
   translator?: Translator | Translator[];
   /** Resolve providers once per automatic translation run. Takes precedence over translator. */
   getTranslator?: (context: Pick<TranslationRequest, 'env'>) => I18nConfig['translator'];
   /** Named exchange converters. A matching name replaces the built-in converter entirely. */
-  convert?: Converter[];
+  converter?: Converter | Converter[];
   hashes?: boolean;
   dirs?: { cache?: string; exports?: string; translations?: string; };
   files?: { includes?: string[]; excludes?: string[]; };
@@ -55,13 +58,16 @@ export type I18nConfig = {
     /** Enable parameter/schema and translation structure checks globally or individually. Defaults to true, including omitted methods. */
     parameterChecks?: ParameterChecks;
   };
+  /** Optional JSON for project tools. The CLI ignores this field and stores message metadata separately. */
   meta?: JsonValue;
 };
 
 const configSymbol = Symbol.for('@fluentic/i18n-cli/config');
 const configEnv = new WeakMap<object, (name: string) => string>();
 
-export function defineConfig<const Config extends I18nConfig>(config: Config): Config {
+export function defineConfig<const Config extends I18nConfig>(
+  config: Config & { translate?: never; plural?: never; convert?: never; },
+): Config {
   return Object.freeze({ ...config, [configSymbol]: true }) as Config;
 }
 
@@ -263,24 +269,27 @@ export function validateConfig(config: I18nConfig): void {
       fail('catalogFormat', 'must contain jsonl, json, cjs, or mjs');
     }
   }
+  if ('translate' in config) fail('translate', 'is not supported; use translator');
+  if ('plural' in config) fail('plural', 'is not supported; use translation.plural');
+  if (config.translation !== undefined) {
+    if (!object(config.translation)) fail('translation', 'must be an object');
+    for (const key of Object.keys(config.translation)) {
+      if (!['batch', 'concurrency', 'plural'].includes(key)) fail('translation.' + key, 'is not supported');
+    }
+    validateTranslationOptions(config.translation, 'translation');
+  }
   if (config.getTranslator !== undefined && typeof config.getTranslator !== 'function') {
     fail('getTranslator', 'must be a function');
   }
   validateTranslators(config.translator, 'translator');
-  if (config.convert !== undefined) {
-    if (!Array.isArray(config.convert)) fail('convert', 'must be an array of named converters');
+  if ('convert' in config) fail('convert', 'was removed. Use converter');
+  if (config.converter !== undefined) {
     const names = new Set<string>();
-    for (const [index, converter] of config.convert.entries()) {
-      if (!object(converter) || !text(converter.name) || !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(converter.name)) {
-        fail(`convert[${index}].name`, 'must be a converter name such as "json"');
-      }
-      if (names.has(converter.name)) fail(`convert[${index}].name`, `duplicates "${converter.name}"`);
+    const converters = Array.isArray(config.converter) ? config.converter : [config.converter];
+    for (const [index, converter] of converters.entries()) {
+      validateConverter(converter, 'converter[' + index + ']');
+      if (names.has(converter.name)) fail('converter[' + index + '].name', 'duplicates "' + converter.name + '"');
       names.add(converter.name);
-      for (const method of ['import', 'export'] as const) {
-        if (converter[method] !== undefined && typeof converter[method] !== 'function') {
-          fail(`convert[${index}].${method}`, 'must be a function');
-        }
-      }
     }
   }
 }

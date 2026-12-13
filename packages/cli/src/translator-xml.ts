@@ -1,13 +1,13 @@
 import { escapeXml } from './message-utils';
 import type {
   ContextualXmlConverterOptions,
-  TranslatorOptions,
   TranslatorXmlConverter,
   XmlCodec,
   XmlConverterNode,
   XmlConverterOptions,
   XmlElementOptions,
-} from './types';
+} from './translator-xml-types';
+import type { TranslatorOptions } from './types';
 
 export function elementWriter(options: XmlElementOptions, fallback: string) {
   const tag = options.tag ?? fallback;
@@ -42,9 +42,9 @@ function converter(
   const { tag = fallback, attr, mappings, map } = options;
   elementWriter({ tag, attr }, fallback);
   return {
-    encode({ node, children, wrap }) {
+    encode({ node, children, render }) {
       const template = { tag, attr, ...mappings?.[node.type], ...map?.({ node }) };
-      return wrap({ ...template, example: children === undefined ? example?.(node) : undefined });
+      return render({ ...template, example: children === undefined ? example?.(node) : undefined });
     },
   };
 }
@@ -60,6 +60,7 @@ export function createIcuToXmlConverter(options: XmlConverterOptions = {}): XmlC
 const counts = new Map([['zero', '0'], ['one', '1'], ['few', '3'], ['many', '10']]);
 function defaultExample(node: XmlConverterNode) {
   if (node.type === 'pound') {
+    if (node.sample !== undefined) return String(node.sample);
     return node.key.startsWith('=') ? String(Number(node.key.slice(1)) - node.offset) : counts.get(node.key) ?? '2';
   }
   const kind = node.type === 'argument'
@@ -71,8 +72,8 @@ function defaultExample(node: XmlConverterNode) {
 export function createContextualIcuToXmlConverter(options: ContextualXmlConverterOptions = {}): XmlCodec {
   return {
     ...converter('icu', options, (node) => {
-      const fallback = defaultExample(node);
-      return options.example?.({ node, fallback }) ?? fallback;
+      const defaultValue = defaultExample(node);
+      return options.example?.({ node, defaultValue }) ?? defaultValue;
     }),
     expandPluralPhrases: options.expandPluralPhrases ?? true,
   };

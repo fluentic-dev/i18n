@@ -56,12 +56,12 @@ for (const command of ['extract', 'merge', 'conflict', 'translate', 'update', 'e
 
 test('unknown formats include available built-ins and configured converters', async (t) => {
   const f = await fixture(t);
-  await f.configure("convert: [{ name: 'vendor', export: () => ({ files: [] }) }]");
+  await f.configure("converter: [{ name: 'vendor', export: () => ({ files: [] }) }]");
   for (const command of ['export', 'import']) {
     const result = f.run(command, 'handoff5');
     failed(result, new RegExp(`${command} failed.*Unknown converter "handoff5"`));
     assert.match(result.stderr, /Available formats: json, csv, xliff, handoff, vendor/);
-    assert.match(result.stderr, /config.convert/);
+    assert.match(result.stderr, /config.converter/);
     assert.doesNotMatch(result.stdout, /DONE/);
   }
 });
@@ -151,8 +151,9 @@ test('translator failures and malformed results include the language pair', asyn
     const [extra, expected] of [
       ['translator: {}', /translator\[0\].*translate function/],
       ['translator: { translate: () => [], batch: 0 }', /batch.*positive integer/],
-      ['convert: {}', /convert must be an array/],
-      ["convert: [{ name: 'custom', export: true }]", /convert\[0\].export must be a function/],
+      ['convert: []', /convert was removed.*converter/],
+      ['converter: {}', /converter\[0\].name must be/],
+      ["converter: [{ name: 'custom', export: true }]", /converter\[0\].export must be a function/],
     ]
   ) {
     await f.configure(extra);
@@ -213,13 +214,13 @@ test('converter callback failures and invalid results are actionable and preserv
       ['import', '() => null', /import callback must return an array/],
     ]
   ) {
-    await f.configure(`convert: [{ name: 'json', ${method}: ${implementation} }]`);
+    await f.configure(`converter: [{ name: 'json', ${method}: ${implementation} }]`);
     failed(f.run(method, 'json'), expected);
     assert.equal(await readFile(manual, 'utf8'), before);
   }
-  await f.configure("convert: [{ name: 'json' }]");
+  await f.configure("converter: [{ name: 'json' }]");
   for (const method of ['export', 'import']) {
-    failed(f.run(method, 'json'), new RegExp(`does not provide an ${method} function.*config.convert`));
+    failed(f.run(method, 'json'), new RegExp(`does not provide an ${method} function.*config.converter`));
   }
 });
 
@@ -335,7 +336,7 @@ test('next steps precede completion and are omitted for no-op imports and update
   assert.equal(empty.status, 0, empty.stderr);
   assert.match(empty.stdout, /Imported:\s+0/);
   assert.doesNotMatch(empty.stdout, /Next:/);
-  await f.configure("convert: [{ name: 'vendor', import: () => [] }]");
+  await f.configure("converter: [{ name: 'vendor', import: () => [] }]");
   const skipped = f.run('import', 'vendor');
   assert.equal(skipped.status, 0, skipped.stderr);
   assert.match(skipped.stdout, /Status:\s+No files imported/);

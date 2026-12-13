@@ -5,6 +5,7 @@ export default defineConfig({
     index: 'src/index.ts',
     translators: 'src/translators.ts',
     converters: 'src/converter-api.ts',
+    utils: 'src/utils.ts',
     bin: 'src/bin.ts',
   },
   dts: false,

@@ -38,10 +38,22 @@ test('package exports providers only through the translators subpath', async () 
   }
   assert.equal(typeof main.defineTranslator, 'function');
   assert.equal(typeof main.filterTranslator, 'function');
+  const utils = await import(pathToFileURL(require.resolve('@fluentic/i18n-cli/utils')).href);
+  for (const name of ['prepareXmlMessage', 'createContextualIcuToXmlConverter', 'parseIcu', 'parseXml']) {
+    assert.equal(typeof utils[name], 'function');
+  }
+  for (const name of Object.keys(utils)) assert.equal(name in main, false);
   const converters = await import(pathToFileURL(require.resolve('@fluentic/i18n-cli/converters')).href);
-  assert.deepEqual(Object.keys(converters).sort(), ['csvConverter', 'jsonConverter', 'xliffConverter']);
+  assert.deepEqual(Object.keys(converters).sort(), [
+    'createCsvConverter',
+    'createHandoffConverter',
+    'createJsonConverter',
+    'createXliffConverter',
+  ]);
   for (const name of Object.keys(converters)) assert.equal(name in main, false);
-  for (const converter of Object.values(converters)) {
+  for (const create of Object.values(converters)) {
+    const converter = create();
+    if (converter.name === 'handoff') continue;
     const input = { sourceLanguageId: 'en', languageId: 'fr', items: [] };
     const { files } = await converter.export(input);
     assert.deepEqual(await converter.import({ ...input, files }), []);

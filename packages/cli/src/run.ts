@@ -11,10 +11,11 @@ import type { Reporter } from './events';
 import { noSymlinks } from './exchange-paths';
 import { hashText } from './hash';
 import { getPaths, readMeta, readRecords, recordId, writeJson, writeMeta, writeRecords } from './store';
-import { prepareMessage } from './translation-message';
+import { adaptIcuPlurals, prepareMessage } from './translation-message';
 import type {
   DefinedTranslator,
   ExchangeOptions,
+  ExportOptions,
   MessageRecord,
   TranslationItem,
   TranslationRecord,
@@ -263,7 +264,20 @@ async function translate(
     });
     let translated: TranslationRecord[];
     try {
-      translated = await translateLanguage(translator, request, paths.auto!, auto, report, concurrency);
+      const settings = config.translation;
+      const effective = {
+        ...translator,
+        batch: settings?.batch ?? translator.batch,
+        plural: settings?.plural ?? translator.plural,
+      };
+      translated = await translateLanguage(
+        effective,
+        request,
+        paths.auto!,
+        auto,
+        report,
+        concurrency ?? settings?.concurrency,
+      );
     } catch (error) {
       throw contextualError(`Translation failed for ${prepared.languages.source} -> ${languageId}`, error, {
         Step: 'translate',
@@ -327,7 +341,13 @@ async function translateLanguage(
   const enabled = typeof translator.xml === 'boolean' ? translator.xml : translator.xml.enabled !== false;
   const collectors = new Map<string, (value: string) => void>();
   for (const original of request.items) {
-    const { chunks, restore } = prepareMessage(original.source, request.targetLanguageId, translator.xml);
+    const { chunks, restore } = prepareMessage(
+      original.source,
+      request.targetLanguageId,
+      translator.xml,
+      translator.plural,
+      request.sourceLanguageId,
+    );
     const values: string[] = [];
     let remaining = chunks.length;
     function finish() {
@@ -502,7 +522,7 @@ export async function exportTranslations(
   config: I18nConfig,
   converterName: string,
   report?: Reporter,
-  options: ExchangeOptions = {},
+  options: ExportOptions = {},
 ): Promise<void> {
   const prepared = prepareConfig(config);
   const handler = resolveConverter(config, converterName);
@@ -511,8 +531,9 @@ export async function exportTranslations(
   report?.({ type: 'info', message: `Converter: ${converterName}` });
   const root = exchangeRoot(config, converterName, options, report);
   await noSymlinks(root, root);
+  const plural = options.plural ?? handler.converter.plural ?? config.translation?.plural ?? true;
   if (handler.kind === 'folder') {
-    await handler.export(config, { directory: root }, report);
+    await handler.export(config, { directory: root, plural }, report);
     report?.({
       type: 'phase:end',
       phase: 'export',
@@ -524,7 +545,7 @@ export async function exportTranslations(
   const converter = handler.converter;
   if (!converter.export) {
     throw new Error(
-      `Converter "${converterName}" does not provide an export function. Add export to this converter in config.convert, or choose another format.`,
+      `Converter "${converterName}" does not provide an export function. Add export to this converter in config.converter, or choose another format.`,
     );
   }
   const { mkdir, writeFile } = await import('node:fs/promises');
@@ -535,7 +556,12 @@ export async function exportTranslations(
     const exportRoot = path.join(root, languageId);
     let result;
     try {
-      result = await converter.export({ sourceLanguageId: prepared.languages.source, languageId, items: records });
+      const sourceLanguageId = prepared.languages.source;
+      const items = records.map((item) => {
+        const template = adaptIcuPlurals(item.source, { sourceLanguageId, targetLanguageId: languageId, plural });
+        return template === item.source ? item : { ...item, template };
+      });
+      result = await converter.export({ sourceLanguageId, languageId, items });
       if (
         !result || !Array.isArray(result.files) || result.files.some((file) =>
           !file || typeof file.path !== 'string' ||
@@ -608,7 +634,7 @@ export async function importTranslations(
     const converter = handler.converter;
     if (!converter.import) {
       throw new Error(
-        `Converter "${converterName}" does not provide an import function. Add import to this converter in config.convert, or choose another format.`,
+        `Converter "${converterName}" does not provide an import function. Add import to this converter in config.converter, or choose another format.`,
       );
     }
     const { readFile, readdir } = await import('node:fs/promises');
