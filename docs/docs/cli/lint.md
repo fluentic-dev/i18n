@@ -16,6 +16,21 @@ pnpm exec fluentic-i18n lint --config i18n.config.ts
 
 The command reads the configured sources, `meta.jsonl`, and each target language's `manual.jsonl` and `auto.jsonl`. It does not write catalogs, read or update extraction caches, or call translation providers. Loading your config still executes its module and configured rules.
 
+## Source checks during extraction
+
+Defining `lint` in `defineConfig()`, even as `lint: {}`, enables source linting during `extract` and `update`. Errors stop the command before catalog writes or translation calls. Use `--no-lint` to skip configured checks for one run or `--strict` to enable source linting and fail on warnings too.
+
+```sh
+pnpm exec fluentic-i18n extract --no-lint
+pnpm exec fluentic-i18n update --strict
+```
+
+With `lint` omitted, ordinary extraction keeps its existing warnings. Extraction errors and basic extraction warnings still apply with `--no-lint`. The two flags are mutually exclusive.
+
+Both commands check current source messages, including ICU syntax, parameters, matcher patterns, and forbidden wording. They reuse cached source diagnostics and evaluate forbidden-message rules on each run. A failed check can update the local cache. Run `lint` separately to check catalog drift, translation structure, and coverage.
+
+Programmatic callers can pass `{ lint: false }` or `{ strict: true }` as the third argument to `extract(config, reporter, options)` or the fourth argument to `update(config, reporter, concurrency, options)`.
+
 ## Ignore comments
 
 Use `//` or `/* ... */` in JavaScript and TypeScript. Inside JSX children, use `{/* ... */}`. Both `lint` and `hint` recognize these directives, including in strict mode.
@@ -94,7 +109,7 @@ export default defineConfig({
       msg: true,
       text: true,
       jsx: {
-        skip: { match: 'exact', terms: 'Legacy greeting: {name}' },
+        skip: { terms: 'Legacy greeting: {name}' },
       },
       translation: true,
     },
@@ -106,9 +121,21 @@ For example, `t.text('Welcome to OldBrand')` reports an `old-brand` error. `t.te
 
 ### Custom wording rules: `forbiddenMessages`
 
-Pass one rule or an array. String rules accept `match: 'exact' | 'contains'`, one term or an array of terms, and optional `caseSensitive` (default `true`). Matching examines the full source ICU string, including argument names and branch text. No words are forbidden unless you configure them.
+Pass a string, a rule object, a callback, or an array mixing these forms. A string is shorthand for an exact, case-sensitive match. For example, `forbiddenMessages: 'Acme'` flags `Acme` and allows both `Use Acme` and `acme`.
 
-Set `severity: 'warning' | 'error'` on each rule; the default is `warning`. `id` names the diagnostic, and string rules can supply a custom `message`. A callback receives the source message and returns diagnostic text, an array of diagnostic strings, or `undefined` to accept it. Callbacks may be async. A callback rule uses its return value for the diagnostic text rather than a `message` property.
+```ts title="Inside defineConfig"
+lint: {
+  forbiddenMessages: [
+    'Acme',
+    { terms: ['Old name', 'Old title'], severity: 'error' },
+    { terms: 'internal-only', match: 'contains', caseSensitive: false },
+  ],
+}
+```
+
+Object rules accept one term or an array of terms. The defaults are `match: 'exact'` and `caseSensitive: true`. Use `match: 'contains'` for substrings. Matching examines the full source ICU string, including argument names and branch text.
+
+Set `severity: 'warning' | 'error'` on each rule; the default is `warning`. `id` names the diagnostic, and term-based objects can supply a custom `message`. A callback receives the source message and returns diagnostic text, an array of diagnostic strings, or `undefined` to accept it. Callbacks may be async. A callback rule uses its return value for the diagnostic text rather than a `message` property.
 
 ### Selective checks: `parameterChecks`
 
@@ -122,14 +149,14 @@ The default is `true`. A map controls `msg`, `text`, `jsx`, and `translation` se
 | `{ enabled: false }` on an individual entry | Disable that entry without evaluating its skip predicates.            |
 | `{ skip: rule }` on an individual entry     | Skip that check only for matching messages.                           |
 
-Use an exact/contains rule, a synchronous predicate, or an array of either for `skip`. The first match skips the check. Source predicates receive `{ message }`; translation predicates receive `{ message, translation }`:
+Use a matching object, a synchronous predicate, or an array of either for `skip`. Matching objects default to `exact` when you omit `match`. The first match skips the check. Source predicates receive `{ message }`; translation predicates receive `{ message, translation }`:
 
 ```ts title="Inside defineConfig"
 lint: {
   parameterChecks: {
     jsx: {
       skip: [
-        { match: 'exact', terms: 'Legacy greeting: {name}' },
+        { terms: 'Legacy greeting: {name}' },
         ({ message }) => message.startsWith('Debug:'),
       ],
     },

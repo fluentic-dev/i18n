@@ -16,6 +16,7 @@ export type ForbiddenMessageCheck = (
   icuMessage: string,
 ) => string | string[] | undefined | Promise<string | string[] | undefined>;
 export type ForbiddenMessageRule =
+  | string
   | ForbiddenMessageCheck
   | (
     & {
@@ -53,7 +54,9 @@ export type I18nConfig = {
   dirs?: { cache?: string; exports?: string; translations?: string; };
   files?: { includes?: string[]; excludes?: string[]; };
   /** Optional project-specific source wording checks. */
+  /** Enables source checks during extract and update. Pass --no-lint to skip them for one run. */
   lint?: {
+    /** A string is a case-sensitive exact match against the entire ICU source. */
     forbiddenMessages?: ForbiddenMessageRule | ForbiddenMessageRule[];
     /** Enable parameter/schema and translation structure checks globally or individually. Defaults to true, including omitted methods. */
     parameterChecks?: ParameterChecks;
@@ -183,7 +186,9 @@ export function validateConfig(config: I18nConfig): void {
       fail('lint.forbiddenTerms', 'was replaced by lint.forbiddenMessages; use { match: "contains", terms: [...] }');
     }
     const validateMatch = (rule: Record<string, unknown>, field: string) => {
-      if (!['exact', 'contains'].includes(rule.match as string)) fail(`${field}.match`, 'must be exact or contains');
+      if (rule.match !== undefined && rule.match !== 'exact' && rule.match !== 'contains') {
+        fail(`${field}.match`, 'must be exact or contains');
+      }
       const terms = Array.isArray(rule.terms) ? rule.terms : [rule.terms];
       if (!terms.length || !terms.every(text)) {
         fail(`${field}.terms`, 'must be a non-empty string or array of non-empty strings');
@@ -230,8 +235,8 @@ export function validateConfig(config: I18nConfig): void {
     const rules = configured === undefined ? [] : Array.isArray(configured) ? configured : [configured];
     for (const [index, rule] of rules.entries()) {
       const field = `lint.forbiddenMessages[${index}]`;
-      if (typeof rule === 'function') continue;
-      if (!object(rule)) fail(field, 'must be a matching rule or check callback');
+      if (typeof rule === 'function' || text(rule)) continue;
+      if (!object(rule)) fail(field, 'must be a non-empty string, matching rule, or check callback');
       if (rule.id !== undefined && !text(rule.id)) fail(`${field}.id`, 'must be a non-empty string');
       if (rule.severity !== undefined && !['warning', 'error'].includes(rule.severity)) {
         fail(`${field}.severity`, 'must be warning or error');

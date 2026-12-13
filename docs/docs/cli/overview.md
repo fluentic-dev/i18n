@@ -102,6 +102,8 @@ Ignore `cache.local` in version control. Deleting it affects only extraction spe
 
 Recognizable dynamic strings passed to any message marker are skipped with a `dynamic-message` warning. Use a static ICU message with params instead. A source containing only a placeholder is extracted but gets a `placeholder-only` warning. Both warnings include source locations even on cached extraction runs. The special `t.jsx(() => element)` callback is a reactive boundary rather than a message: its outer call is ignored while static message calls inside are extracted normally. Reused descriptors are extracted at their static `t.msg()` definition.
 
+Defining `lint` in `defineConfig()`, even as `lint: {}`, enables source linting during `extract` and `update`. Errors stop the command before catalog writes or translation calls. Use `--no-lint` to skip configured checks for one run or `--strict` to enable source linting and fail on warnings too.
+
 Extraction does not call an automatic translation provider or write runtime catalogs. It updates the authoring translation layers directly.
 
 Run extraction alone when you want to synchronize source messages without translating or rebuilding runtime catalogs:
@@ -349,7 +351,7 @@ lint: {
 }
 ```
 
-`true` (the default) enables all parameter checks; `false` disables them all, including translation structure comparison. A map controls `msg`, `jsx`, `text`, and `translation` individually; omitted checks remain enabled. Each entry accepts a boolean or `{ enabled?, skip? }`. `enabled` defaults to `true`; `enabled: false` bypasses the check without calling `skip`. `skip` accepts one rule or an array. A rule can be `{ match: 'exact' | 'contains', terms: string | string[], caseSensitive?: boolean }`, a direct predicate, or `{ check: predicate }`. Matching uses the same implementation as `forbiddenMessages`. String rules always match the source message, including for translation checks. Exact matches compare the entire ICU string; contains matches substrings. Matching is case-sensitive by default.
+`true` (the default) enables all parameter checks; `false` disables them all, including translation structure comparison. A map controls `msg`, `jsx`, `text`, and `translation` individually; omitted checks remain enabled. Each entry accepts a boolean or `{ enabled?, skip? }`. `enabled` defaults to `true`; `enabled: false` bypasses the check without calling `skip`. `skip` accepts one rule or an array. A rule can be `{ terms: string | string[], match?: 'exact' | 'contains', caseSensitive?: boolean }`, a direct predicate, or `{ check: predicate }`. The default match mode is `exact`. String rules always match the source message, including for translation checks. Exact matches compare the entire ICU string; contains matches substrings. Matching is case-sensitive by default.
 
 Rules run in order: any matching rule or predicate returning `true` skips the check and short-circuits later rules. If none matches, including an empty rule array, the check runs. A thrown or invalid callback result reports an error and stops that check's rule evaluation. Skip rules do not accept diagnostic `id`, `severity`, or `message` fields. Unlike `forbiddenMessages` callbacks, which return diagnostic text, skip callbacks return booleans.
 
@@ -366,7 +368,8 @@ export default defineConfig({
   languages: { source: 'en', targets: ['fr'] },
   lint: {
     forbiddenMessages: [
-      { match: 'exact', terms: 'Acme' },
+      'Acme',
+      { terms: ['Old product', 'Old name'] },
       { match: 'contains', terms: ['WhatsApp', 'Booking.com'], caseSensitive: false },
       {
         id: 'custom-wording',
@@ -381,7 +384,7 @@ export default defineConfig({
 });
 ```
 
-`forbiddenMessages` accepts one rule or an array of rules. `terms` also accepts a single string or an array. `exact` matches the entire ICU source string; `contains` matches a substring anywhere in it, including ICU arguments and branch text. Matching is case-sensitive unless `caseSensitive: false`. Rules default to warnings; set `severity: 'error'` to fail lint without `--strict`. An optional `message` replaces the built-in diagnostic for a matching rule, and `id` identifies the rule in diagnostics. No product names are forbidden by default.
+`forbiddenMessages` accepts one rule or an array of rules. A string such as `'Acme'` is shorthand for `{ terms: 'Acme', match: 'exact' }`. The `match` field defaults to `exact`. Use `terms` to group strings under one rule. `exact` matches the entire ICU source string; `contains` matches a substring anywhere in it, including ICU arguments and branch text. Matching is case-sensitive unless `caseSensitive: false`. Rules default to warnings; set `severity: 'error'` to fail lint without `--strict`. An optional `message` replaces the built-in diagnostic for a matching rule, and `id` identifies the rule in diagnostics. No product names are forbidden by default.
 
 A callback can be provided directly (`forbiddenMessages: (icuMessage) => ...`) or as a rule's `check` property. It receives the complete ICU source string and returns a diagnostic string, an array of diagnostic strings, or `undefined` when valid. Async callbacks are supported. Callbacks run once per context/source identity across extracted and catalog-only messages. Exceptions and invalid return values produce rule-execution errors while other checks continue. Callbacks are trusted configuration code; keep them read-only to preserve lint's read-only behavior.
 

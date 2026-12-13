@@ -92,13 +92,19 @@ test('reports extraction drift, invalid rows and translation contracts across bo
   assert.match(result.output, /fr\/auto.jsonl:1:1 \[invalid-row\]/);
 });
 
-test('cold and cached extraction agree with hint about placeholder-only and dynamic sources', async (t) => {
+test('cold and cached extraction run configured source checks unless disabled', async (t) => {
   const dir = await temporaryCase(t, 'warnings');
   for (const expectedStats of ['1 parsed', '1 cached']) {
     const result = run(dir, ['extract']);
-    check(result, 0, ['placeholder-only', 'dynamic-message', 'dynamic-message', 'dynamic-message']);
+    check(result, 0, warnings);
     assert.ok(result.output.includes(expectedStats), result.output);
   }
+  check(run(dir, ['extract', '--no-lint']), 0, [
+    'placeholder-only',
+    'dynamic-message',
+    'dynamic-message',
+    'dynamic-message',
+  ]);
   const metadata = await readFile(path.join(dir, 'translations/meta.jsonl'), 'utf8');
   assert.equal(metadata, await readFile(path.join(cases, 'warnings/translations/meta.jsonl'), 'utf8'));
   check(run(dir, ['hint']), 0, warnings);

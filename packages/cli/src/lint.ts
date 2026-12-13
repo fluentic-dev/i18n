@@ -101,47 +101,12 @@ export async function lint(config: I18nConfig, report?: Reporter): Promise<LintR
       add('error', 'invalid-icu', paths.meta, `${JSON.stringify(item.source)}: ${errorMessage(error)}`);
     }
   }
-  const configuredRules = prepared.lint?.forbiddenMessages;
-  const rules = configuredRules === undefined
-    ? []
-    : Array.isArray(configuredRules)
-    ? configuredRules
-    : [configuredRules];
-  for (const item of new Map([...metadata, ...messages.values()].map((item) => [item.id, item])).values()) {
-    for (const [index, rule] of rules.entries()) {
-      const options = typeof rule === 'function' ? { check: rule } : rule;
-      const code = options.id ?? 'forbidden-message';
-      const file = sourceFiles.get(item.id) ?? paths.meta;
-      try {
-        let findings: string | string[] | undefined;
-        if (options.check) {
-          findings = await options.check(item.source);
-        } else {
-          findings = matchingMessageTerms(item.source, options)
-            .map((term) =>
-              options.message ??
-                `Source ${options.match === 'exact' ? 'equals' : 'contains'} ${
-                  JSON.stringify(term)
-                }. Use a placeholder or render it separately.`
-            );
-        }
-        const results = findings === undefined ? [] : Array.isArray(findings) ? findings : [findings];
-        if (!results.every((result) => typeof result === 'string' && result.trim())) {
-          throw new Error('Check must return a non-empty diagnostic string, an array of those strings, or undefined.');
-        }
-        for (const message of new Set(results)) {
-          add(options.severity ?? 'warning', code, file, `${JSON.stringify(item.source)}: ${message}`);
-        }
-      } catch (error) {
-        add(
-          'error',
-          'forbidden-rule-error',
-          file,
-          `Rule ${options.id ?? index + 1} failed for ${JSON.stringify(item.source)}: ${errorMessage(error)}`,
-        );
-      }
-    }
-  }
+  await checkForbiddenMessages(
+    prepared.lint?.forbiddenMessages,
+    new Map([...metadata, ...messages.values()].map((item) => [item.id, item])).values(),
+    (item) => sourceFiles.get(item.id) ?? paths.meta,
+    add,
+  );
   if (metadataValid && !extractionFailed) {
     const added = [...messages.keys()].filter((id) => !known.has(id)).length;
     const removed = metadata.filter((item) => !messages.has(item.id)).length;
@@ -269,13 +234,7 @@ export async function lint(config: I18nConfig, report?: Reporter): Promise<LintR
       total: messages.size,
     };
   }
-  const errors = diagnostics.filter((item) => item.severity === 'error').length;
-  const warnings = diagnostics.length - errors;
-  for (const item of diagnostics) {
-    const location = `${displayPath(item.file)}${item.line ? `:${item.line}:${item.column ?? 1}` : ''}`;
-    const message = `${location} [${item.code}] ${item.message}`;
-    report?.(item.severity === 'error' ? { type: 'error', error: message } : { type: 'warning', message });
-  }
+  const { errors, warnings } = reportDiagnostics(diagnostics, report);
   report?.({
     type: 'phase:end',
     phase: 'lint',
@@ -300,4 +259,62 @@ function describeContract(signature: string): string {
   if (type === 7) return `<${name}>`;
   const label = ['argument', 'number', 'date', 'time', 'select', 'plural'][type];
   return `${name} (${label}${details.length ? `: ${details.map((value) => JSON.stringify(value)).join(', ')}` : ''})`;
+}
+
+export function reportDiagnostics(diagnostics: LintDiagnostic[], report?: Reporter) {
+  const errors = diagnostics.filter((item) => item.severity === 'error').length;
+  const warnings = diagnostics.length - errors;
+  for (const item of diagnostics) {
+    const location = `${displayPath(item.file)}${item.line ? `:${item.line}:${item.column ?? 1}` : ''}`;
+    const message = `${location} [${item.code}] ${item.message}`;
+    report?.(item.severity === 'error' ? { type: 'error', error: message } : { type: 'warning', message });
+  }
+  return { errors, warnings };
+}
+
+export async function checkForbiddenMessages(
+  configured: NonNullable<I18nConfig['lint']>['forbiddenMessages'],
+  messages: Iterable<MessageRecord>,
+  fileFor: (item: MessageRecord) => string,
+  add: (severity: LintDiagnostic['severity'], code: string, file: string, message: string) => void,
+) {
+  if (configured === undefined) return;
+  const rules = (Array.isArray(configured) ? configured : [configured]).map((rule) =>
+    typeof rule === 'string' ? { terms: rule } : rule
+  );
+  for (const item of messages) {
+    for (const [index, rule] of rules.entries()) {
+      const options = typeof rule === 'function' ? { check: rule } : rule;
+      const code = options.id ?? 'forbidden-message';
+      const file = fileFor(item);
+      try {
+        let findings: string | string[] | undefined;
+        if (options.check) {
+          findings = await options.check(item.source);
+        } else {
+          findings = matchingMessageTerms(item.source, options)
+            .map((term) =>
+              options.message ??
+                `Source ${options.match === 'contains' ? 'contains' : 'equals'} ${
+                  JSON.stringify(term)
+                }. Use a placeholder or render it separately.`
+            );
+        }
+        const results = findings === undefined ? [] : Array.isArray(findings) ? findings : [findings];
+        if (!results.every((result) => typeof result === 'string' && result.trim())) {
+          throw new Error('Check must return a non-empty diagnostic string, an array of those strings, or undefined.');
+        }
+        for (const message of new Set(results)) {
+          add(options.severity ?? 'warning', code, file, `${JSON.stringify(item.source)}: ${message}`);
+        }
+      } catch (error) {
+        add(
+          'error',
+          'forbidden-rule-error',
+          file,
+          `Rule ${options.id ?? index + 1} failed for ${JSON.stringify(item.source)}: ${errorMessage(error)}`,
+        );
+      }
+    }
+  }
 }

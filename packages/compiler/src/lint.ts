@@ -16,7 +16,8 @@ import { applyLintComments } from './lint-comments';
 import { matcherCaptures } from './matcher-lint';
 
 export type MessageMatchRule = {
-  match: 'exact' | 'contains';
+  /** Defaults to matching the entire ICU source. */
+  match?: 'exact' | 'contains';
   terms: string | string[];
   caseSensitive?: boolean;
 };
@@ -34,7 +35,9 @@ export function matchingMessageTerms(message: string, rule: MessageMatchRule): s
   const normalize = (value: string) => rule.caseSensitive === false ? value.toLowerCase() : value;
   const source = normalize(message);
   const terms = Array.isArray(rule.terms) ? rule.terms : [rule.terms];
-  return terms.filter((term) => rule.match === 'exact' ? source === normalize(term) : source.includes(normalize(term)));
+  return terms.filter((term) =>
+    rule.match === 'contains' ? source.includes(normalize(term)) : source === normalize(term)
+  );
 }
 export type ParameterChecks = boolean | {
   msg?: ParameterCheck<{ message: string; }>;

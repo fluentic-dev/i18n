@@ -55,6 +55,10 @@ const converter: Converter = {
 defineConfig({
   languages: { source: 'en', targets: ['fr'] },
   translator: [translator, custom],
+  lint: {
+    forbiddenMessages: ['Acme', { terms: ['Legacy', 'Internal'] }, { match: 'contains', terms: 'private-' }],
+    parameterChecks: { msg: { skip: { terms: 'Hello {name}' } } },
+  },
   converter: [
     converter,
     createJsonConverter(),

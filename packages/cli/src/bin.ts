@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Command, CommanderError, InvalidArgumentError } from 'commander';
+import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import { createJiti } from 'jiti';
 import { access } from 'node:fs/promises';
 import path from 'node:path';
@@ -86,22 +86,37 @@ function parseConcurrency(value: string): number | true {
   return limit;
 }
 
-for (const [name, action] of [['extract', extract], ['merge', merge], ['conflict', conflict]] as const) {
+function extractionFlags(command: Command) {
+  return command
+    .option('--no-lint', 'Skip configured source lint checks')
+    .addOption(new Option('--strict', 'Run source lint and fail on warnings').conflicts('lint'));
+}
+
+function extractionOptions(options: { lint?: boolean; strict?: boolean; }) {
+  return { lint: options.lint === false ? false : undefined, strict: options.strict };
+}
+
+extractionFlags(program.command('extract').description(descriptions.extract)).action(async (options) => {
+  await extract(await loadConfig(), reporter(), extractionOptions(options));
+});
+
+for (const [name, action] of [['merge', merge], ['conflict', conflict]] as const) {
   program.command(name).description(descriptions[name]).action(async () => {
     await action(await loadConfig(), reporter());
   });
 }
 
 for (const [name, action] of [['translate', translateAuto], ['update', update]] as const) {
-  program.command(name).description(descriptions[name])
-    .option(
-      '--concurrency [value]',
-      'Maximum simultaneous translator calls (true: project or provider setting, default 1, false: 1)',
-      parseConcurrency,
-    )
-    .action(async (options: { concurrency?: number | true; }) => {
+  const command = program.command(name).description(descriptions[name]);
+  if (name === 'update') extractionFlags(command);
+  command.option(
+    '--concurrency [value]',
+    'Maximum simultaneous translator calls (true: project or provider setting, default 1, false: 1)',
+    parseConcurrency,
+  )
+    .action(async (options: { concurrency?: number | true; lint?: boolean; strict?: boolean; }) => {
       const limit = typeof options.concurrency === 'number' ? options.concurrency : undefined;
-      await action(await loadConfig(), reporter(), limit);
+      await action(await loadConfig(), reporter(), limit, extractionOptions(options));
     });
 }
 

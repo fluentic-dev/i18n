@@ -82,6 +82,8 @@ files: {
 
 ## Configure lint rules
 
+Defining `lint` in `defineConfig()`, even as `lint: {}`, enables source linting during `extract` and `update`. Errors stop the command before catalog writes or translation calls. Use `--no-lint` to skip configured checks for one run or `--strict` to enable source linting and fail on warnings too.
+
 Add `lint` to `defineConfig()` to enforce project wording rules or adjust source parameter and translation-structure checks:
 
 ```ts title="i18n.config.ts"
@@ -104,7 +106,7 @@ export default defineConfig({
 });
 ```
 
-Custom `forbiddenMessages` rules support `warning` or `error` severity. Built-in checks have fixed severities; `parameterChecks` can enable, disable, or skip checks for `msg`, `text`, `jsx`, and `translation`. Invalid ICU still errors when parameter checks are disabled. Use `lint --strict` to fail CI on warnings; strict mode is a CLI flag, not a config option.
+A string in `forbiddenMessages` matches the entire source exactly, with case sensitivity. Object rules default to `match: 'exact'`. Custom `forbiddenMessages` rules support `warning` or `error` severity. Built-in checks have fixed severities; `parameterChecks` can enable, disable, or skip checks for `msg`, `text`, `jsx`, and `translation`. Invalid ICU still errors when parameter checks are disabled. Use `lint --strict` to fail CI on warnings; strict mode is a CLI flag, not a config option.
 
 See [project lint configuration](./lint#configure-lint-in-your-project) for callback rules, per-message exceptions, defaults, and severity controls.
 

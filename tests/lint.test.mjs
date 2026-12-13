@@ -241,10 +241,21 @@ test('lint detects changed and conflicting source metadata', async (t) => {
   assert.ok((await lint(f.config)).diagnostics.some((d) => d.code === 'conflicting-metadata'));
 });
 
-test('forbiddenMessages accepts single and multiple rules with explicit matching', async (t) => {
+test('forbiddenMessages defaults to exact matching for strings and object rules', async (t) => {
   const f = await fixture(t, `t.text('Acme'); t.text('Use Acme'); t.text('acme');`);
   const check = async (forbiddenMessages) => (await lint({ ...f.config, lint: { forbiddenMessages } })).diagnostics;
-  assert.equal((await check({ match: 'exact', terms: 'Acme' })).length, 1);
+  const exact = await check({ match: 'exact', terms: 'Acme' });
+  assert.equal(exact.length, 1);
+  assert.match(exact[0].message, /Source equals "Acme"/);
+  assert.deepEqual(await check('Acme'), exact);
+  assert.deepEqual(await check(['Acme']), exact);
+  assert.deepEqual(await check({ terms: 'Acme' }), exact);
+  assert.deepEqual(await check(['Acme', 'acme']), await check({ terms: ['Acme', 'acme'] }));
+  const mixed = await check(['Acme', { terms: 'Use', match: 'contains' }, () => undefined]);
+  assert.equal(mixed.length, 2);
+  assert.deepEqual(mixed[0], exact[0]);
+  assert.match(mixed[1].message, /Source contains "Use"/);
+  assert.equal((await check({ terms: 'Acme', caseSensitive: false })).length, 2);
   assert.equal((await check({ match: 'contains', terms: ['Acme'] })).length, 2);
   assert.equal((await check({ match: 'exact', terms: 'Acme', caseSensitive: false })).length, 2);
   const result = await check([
@@ -301,7 +312,10 @@ test('forbiddenMessages configuration rejects malformed or ambiguous rules', () 
   for (
     const rule of [
       null,
-      'Acme',
+      '',
+      '   ',
+      ['Acme', ''],
+      { match: null, terms: 'Acme' },
       {},
       { match: 'word', terms: 'Acme' },
       { match: 'exact', terms: [] },
@@ -533,6 +547,8 @@ for (const method of ['msg', 'jsx', 'text']) {
       `import {t} from '@fluentic/i18n'; t.${method}('Hello {name}'); t.${method}('HELLO {name}'); t.${method}('Bye {name}');`;
     const run = (skip) =>
       lintSource(code, 'test.ts', undefined, { parameterChecks: { [method]: { skip } } }).diagnostics;
+    assert.equal(run({ terms: 'Hello {name}' }).length, 2);
+    assert.equal(run({ terms: 'Hello' }).length, 3);
     assert.equal(run({ match: 'exact', terms: 'Hello {name}' }).length, 2);
     assert.equal(run({ match: 'exact', terms: 'Hello' }).length, 3);
     assert.equal(run({ match: 'contains', terms: ['hello'], caseSensitive: false }).length, 1);
@@ -746,4 +762,77 @@ t.text(descriptorLabels[key]);
   const events = [];
   await extract(f.config, (event) => events.push(event));
   assert.ok(!events.some((event) => event.type === 'warning'));
+});
+
+test('configured extraction rechecks forbidden rules and parameter checks on cached files', async (t) => {
+  const { config, root } = await fixture(t);
+  const file = path.join(root, 'src/app.tsx');
+  await writeFile(file, "import {t} from '@fluentic/i18n'; t.text('Welcome {name}');");
+  await extract(config);
+  config.lint = {};
+  for (let i = 0; i < 2; i++) await assert.rejects(extract(config), /missing-param/);
+  config.lint.parameterChecks = false;
+  await extract(config);
+  config.lint.forbiddenMessages = { terms: 'Welcome {name}', severity: 'error' };
+  await assert.rejects(extract(config), /forbidden-message/);
+  config.lint.forbiddenMessages = 'Welcome {name}';
+  const events = [];
+  await extract(config, (event) => events.push(event));
+  assert.equal(events.filter((e) => e.type === 'warning' && e.message.includes('forbidden-message')).length, 1);
+  assert.match(events.at(-1).summary, /1 cached/);
+  delete config.lint.forbiddenMessages;
+  let skip = true;
+  config.lint.parameterChecks = { text: { skip: () => skip } };
+  await extract(config);
+  const dynamicChecks = config.lint.parameterChecks;
+  config.lint.parameterChecks = { text: {} };
+  await assert.rejects(extract(config), /missing-param/);
+  config.lint.parameterChecks = dynamicChecks;
+  await extract(config);
+  skip = false;
+  await assert.rejects(extract(config), /missing-param/);
+  await writeFile(
+    file,
+    "import {t} from '@fluentic/i18n'; t.text('Welcome {name}'); // i18n-ignore-line missing-param",
+  );
+  await extract(config, undefined, { strict: true });
+});
+
+test('extract and update gate catalog writes and translation on configured source lint', async (t) => {
+  const { config, root, catalogs } = await fixture(t);
+  const file = path.join(root, 'src/app.tsx');
+  const configFile = path.join(root, 'i18n.config.mjs');
+  const module = new URL('../packages/cli/dist/index.mjs', import.meta.url).href;
+  const bin = fileURLToPath(new URL('../packages/cli/dist/bin.mjs', import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [bin, '-c', configFile, ...args], { encoding: 'utf8' });
+  await writeFile(
+    configFile,
+    `import {defineConfig} from ${JSON.stringify(module)};
+    export default defineConfig({... ${
+      JSON.stringify(config)
+    }, lint: {}, translator: () => {throw Error('provider called')}});`,
+  );
+  const before = await snapshot(catalogs);
+  for (const cmd of ['extract', 'update']) {
+    await writeFile(file, "import {t} from '@fluentic/i18n'; t.text('Welcome {name}');");
+    const failed = run(cmd);
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /missing-param/);
+    assert.doesNotMatch(failed.stderr, /provider called|extraction-drift/);
+    await writeFile(file, "import {t} from '@fluentic/i18n'; t.msg('Welcome {name}');");
+    const strict = run(cmd, '--strict');
+    assert.equal(strict.status, 1);
+    assert.match(strict.stderr, /missing-schema/);
+    assert.deepEqual(await snapshot(catalogs), before);
+  }
+  const normal = run('extract');
+  assert.equal(normal.status, 0, normal.stderr);
+  assert.match(normal.stderr, /missing-schema/);
+  await writeFile(file, "import {t} from '@fluentic/i18n'; t.text('Other {name}');");
+  const skipped = run('extract', '--no-lint');
+  assert.equal(skipped.status, 0, skipped.stderr);
+  assert.doesNotMatch(skipped.stderr, /missing-param/);
+  const update = run('update', '--no-lint');
+  assert.match(update.stderr, /provider called/);
+  assert.doesNotMatch(update.stderr, /missing-param/);
 });

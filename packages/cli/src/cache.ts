@@ -1,4 +1,4 @@
-import type { ExtractionWarning } from '@fluentic/i18n-compiler';
+import { lintSource, type SourceDiagnostic } from '@fluentic/i18n-compiler';
 import { glob } from 'fast-glob';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -6,10 +6,10 @@ import { displayPath } from './display-path';
 import { contextualError } from './errors';
 import { extractMessages } from './extract';
 import { hashText } from './hash';
-import { getPaths, writeJson } from './store';
+import { getPaths, recordId, writeJson } from './store';
 import type { MessageRecord } from './types';
 
-const CACHE_VERSION = 5;
+const CACHE_VERSION = 6;
 export type ExtractStats = { files: number; cached: number; parsed: number; skipped: number; removed: number; };
 
 type FileHash = { hash: number; size: number; updated: number; };
@@ -23,7 +23,7 @@ type ExtractCache = {
   version: number;
   files: string[];
   messages: Record<string, MessageRecord[]>;
-  warnings: Record<string, ExtractionWarning[]>;
+  diagnostics: Record<string, SourceDiagnostic[]>;
 };
 
 async function readCache<T>(file: string, fallback: T): Promise<T> {
@@ -47,8 +47,9 @@ function validExtract(value: ExtractCache): boolean {
   return Boolean(
     value && typeof value === 'object' && Array.isArray(value.files) &&
       value.files.every((file) => typeof file === 'string') && value.messages && typeof value.messages === 'object' &&
-      Object.values(value.messages).every(Array.isArray) && value.warnings && typeof value.warnings === 'object' &&
-      Object.values(value.warnings).every(Array.isArray),
+      Object.values(value.messages).every(Array.isArray) && value.diagnostics &&
+      typeof value.diagnostics === 'object' &&
+      Object.values(value.diagnostics).every(Array.isArray),
   );
 }
 
@@ -60,8 +61,12 @@ function mayContainMessages(text: string): boolean {
 export async function extractWithCache(
   config: ReturnType<typeof import('./config').prepareConfig>,
   onFile: (file: string) => void,
-  onSummary?: (stats: ExtractStats) => void,
-  onWarning?: (file: string, warning: ExtractionWarning) => void,
+  { lint = false, onSummary, onDiagnostic, sourceFiles }: {
+    lint?: boolean;
+    onSummary?: (stats: ExtractStats) => void;
+    onDiagnostic?: (file: string, diagnostic: SourceDiagnostic) => void;
+    sourceFiles?: Map<string, string>;
+  } = {},
 ): Promise<MessageRecord[]> {
   const rootDir = path.resolve(config.root);
   if (!(await stat(rootDir)).isDirectory()) {
@@ -69,15 +74,22 @@ export async function extractWithCache(
   }
   const includes = config.files?.includes ?? ['**/*.{ts,tsx,js,jsx}'];
   const excludes = ['node_modules/**', ...(config.files?.excludes ?? [])];
-  const fingerprint = JSON.stringify([CACHE_VERSION, includes, excludes]);
+  const checks = lint ? config.lint?.parameterChecks : undefined;
+  const parameterChecks = typeof checks === 'object' ? { msg: checks.msg, text: checks.text, jsx: checks.jsx } : checks;
+  // Predicates may close over changing state, so their results cannot be reused.
+  let reusable = true;
+  const fingerprint = JSON.stringify([CACHE_VERSION, includes, excludes, lint, parameterChecks], (_, value) => {
+    if (typeof value === 'function') reusable = false;
+    return value;
+  });
   const paths = getPaths(config);
   const emptyHashes: FileHashes = { version: CACHE_VERSION, rootDir, fingerprint, hashes: {} };
-  const emptyExtract: ExtractCache = { version: CACHE_VERSION, files: [], messages: {}, warnings: {} };
+  const emptyExtract: ExtractCache = { version: CACHE_VERSION, files: [], messages: {}, diagnostics: {} };
   let hashes = await readCache(paths.fileHashes, emptyHashes);
   let extracted = await readCache(paths.extractCache, emptyExtract);
 
   if (
-    !validHashes(hashes) || !validExtract(extracted) || hashes.version !== CACHE_VERSION ||
+    !reusable || !validHashes(hashes) || !validExtract(extracted) || hashes.version !== CACHE_VERSION ||
     hashes.rootDir !== rootDir || hashes.fingerprint !== fingerprint || extracted.version !== CACHE_VERSION
   ) {
     hashes = emptyHashes;
@@ -103,7 +115,7 @@ export async function extractWithCache(
   const nextHashes: Record<string, FileHash> = {};
   const nextMessages: Record<string, MessageRecord[]> = {};
 
-  const warnings: Record<string, ExtractionWarning[]> = {};
+  const diagnostics: Record<string, SourceDiagnostic[]> = {};
   for (const entry of entries) {
     const file = entry.path;
     const updated = entry.stats?.mtimeMs ?? 0;
@@ -114,7 +126,7 @@ export async function extractWithCache(
     if (cachedHash && cachedMessages && cachedHash.updated === updated && cachedHash.size === size) {
       nextHashes[file] = cachedHash;
       nextMessages[file] = cachedMessages;
-      if (extracted.warnings[file]) warnings[file] = extracted.warnings[file];
+      if (extracted.diagnostics[file]) diagnostics[file] = extracted.diagnostics[file];
       stats.cached++;
       continue;
     }
@@ -125,16 +137,25 @@ export async function extractWithCache(
 
     if (cachedHash && cachedMessages && cachedHash.hash === hash) {
       nextMessages[file] = cachedMessages;
-      if (extracted.warnings[file]) warnings[file] = extracted.warnings[file];
+      if (extracted.diagnostics[file]) diagnostics[file] = extracted.diagnostics[file];
       stats.cached++;
       continue;
     }
 
-    if (mayContainMessages(text)) {
+    if (lint || mayContainMessages(text)) {
       try {
-        nextMessages[file] = extractMessages(text, file, {
-          onWarning: (warning) => (warnings[file] ??= []).push(warning),
-        });
+        if (lint) {
+          const result = lintSource(text, file, undefined, { parameterChecks });
+          nextMessages[file] = result.messages.map((item) => ({
+            ...item,
+            id: recordId(item.context, item.source),
+          })) as MessageRecord[];
+          if (result.diagnostics.length) diagnostics[file] = result.diagnostics;
+        } else {
+          nextMessages[file] = extractMessages(text, file, {
+            onWarning: (warning) => (diagnostics[file] ??= []).push({ severity: 'warning', ...warning }),
+          });
+        }
       } catch (error) {
         throw contextualError(`Could not extract messages from ${displayPath(file)}`, error);
       }
@@ -146,30 +167,33 @@ export async function extractWithCache(
     }
   }
 
-  const nextExtract: ExtractCache = { version: CACHE_VERSION, files, messages: nextMessages, warnings };
+  const nextExtract: ExtractCache = { version: CACHE_VERSION, files, messages: nextMessages, diagnostics };
   const nextFileHashes: FileHashes = {
     version: CACHE_VERSION,
     rootDir,
-    fingerprint,
+    fingerprint: reusable ? fingerprint : 'uncacheable',
     hashes: nextHashes,
   };
   await writeJson(paths.fileHashes, nextFileHashes);
   await writeJson(paths.extractCache, nextExtract);
 
   const messages = new Map<string, MessageRecord>();
-  for (const item of files.flatMap((file) => nextMessages[file] ?? [])) {
-    const previous = messages.get(item.id);
-    if (!previous) {
-      messages.set(item.id, item);
-      continue;
+  for (const file of files) {
+    for (const item of nextMessages[file]) {
+      sourceFiles?.set(item.id, path.join(rootDir, file));
+      const previous = messages.get(item.id);
+      if (!previous) {
+        messages.set(item.id, item);
+        continue;
+      }
+      if (JSON.stringify(previous.meta) !== JSON.stringify(item.meta)) {
+        throw new Error(`[i18n] conflicting metadata for ${JSON.stringify(item.source)}`);
+      }
+      previous.notes = [...new Set([...previous.notes, ...item.notes])];
     }
-    if (JSON.stringify(previous.meta) !== JSON.stringify(item.meta)) {
-      throw new Error(`[i18n] conflicting metadata for ${JSON.stringify(item.source)}`);
-    }
-    previous.notes = [...new Set([...previous.notes, ...item.notes])];
   }
-  for (const [file, entries] of Object.entries(warnings)) {
-    for (const warning of entries) onWarning?.(file, warning);
+  for (const [file, entries] of Object.entries(diagnostics)) {
+    for (const diagnostic of entries) onDiagnostic?.(file, diagnostic);
   }
   onSummary?.(stats);
   return [...messages.values()].sort((a, b) =>

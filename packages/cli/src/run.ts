@@ -10,6 +10,7 @@ import { contextualError, errorMessage } from './errors';
 import type { Reporter } from './events';
 import { noSymlinks } from './exchange-paths';
 import { hashText } from './hash';
+import { checkForbiddenMessages, type LintDiagnostic, reportDiagnostics } from './lint';
 import { getPaths, readMeta, readRecords, recordId, writeJson, writeMeta, writeRecords } from './store';
 import { adaptIcuPlurals, prepareMessage } from './translation-message';
 import type {
@@ -25,7 +26,13 @@ import type {
 } from './types';
 import { validateTranslators } from './validate-translators';
 
-export async function extract(config: I18nConfig, report?: Reporter): Promise<MessageRecord[]> {
+export type ExtractionOptions = { lint?: boolean; strict?: boolean; };
+
+export async function extract(
+  config: I18nConfig,
+  report?: Reporter,
+  options: ExtractionOptions = {},
+): Promise<MessageRecord[]> {
   const prepared = (await import('./config')).prepareConfig(config);
   report?.({ type: 'phase:start', phase: 'extract' });
   report?.({
@@ -34,27 +41,48 @@ export async function extract(config: I18nConfig, report?: Reporter): Promise<Me
   });
   const started = Date.now();
   let stats!: ExtractStats;
-  const messages = await extractWithCache(prepared, (file) => report?.({ type: 'file:processed', file }), (value) => {
-    stats = value;
-  }, (file, warning) =>
-    report?.({
-      type: 'warning',
-      message: `${file}:${warning.line}:${warning.column} [${warning.code}] ${warning.message}`,
-    }));
-  await syncTranslationFiles(prepared, messages);
-  if (!stats.files) {
-    report?.({
-      type: 'warning',
-      message: `No source files matched in ${
-        JSON.stringify(displayPath(prepared.root))
-      }. Check files.includes and files.excludes in your config.`,
-    });
-  } else if (!messages.length) {
-    report?.({
-      type: 'warning',
-      message: 'No translatable messages found. Check your source files and @fluentic/i18n imports.',
+  const lint = options.lint ?? (prepared.lint !== undefined || options.strict === true);
+  const diagnostics: LintDiagnostic[] = [];
+  const sourceFiles = lint && prepared.lint?.forbiddenMessages ? new Map<string, string>() : undefined;
+  const messages = await extractWithCache(
+    prepared,
+    (file) => report?.({ type: 'file:processed', file }),
+    {
+      lint,
+      sourceFiles,
+      onSummary: (value) => {
+        stats = value;
+      },
+      onDiagnostic: (file, item) =>
+        diagnostics.push({ ...item, file: lint ? path.resolve(prepared.root, file) : file }),
+    },
+  );
+  if (sourceFiles) {
+    await checkForbiddenMessages(
+      prepared.lint?.forbiddenMessages,
+      messages,
+      (item) => sourceFiles.get(item.id)!,
+      (severity, code, file, message) => diagnostics.push({ severity, code, file, message }),
+    );
+  }
+  if (!stats.files || !messages.length) {
+    diagnostics.push({
+      severity: 'warning',
+      file: prepared.root,
+      code: !stats.files ? 'no-files' : 'no-messages',
+      message: !stats.files
+        ? `No source files matched in ${
+          JSON.stringify(displayPath(prepared.root))
+        }. Check files.includes and files.excludes in your config.`
+        : 'No translatable messages found. Check your source files and @fluentic/i18n imports.',
     });
   }
+  const { errors, warnings } = reportDiagnostics(diagnostics, report);
+  if (errors || (options.strict && warnings)) {
+    const detail = report ? '' : diagnostics.map((d) => `\n${d.file} [${d.code}] ${d.message}`).join('');
+    throw new Error(`Source lint failed with ${errors} errors and ${warnings} warnings.${detail}`);
+  }
+  await syncTranslationFiles(prepared, messages);
   report?.({
     type: 'phase:end',
     phase: 'extract',
@@ -485,9 +513,14 @@ function chunk<T>(items: T[], batch: number | false): T[][] {
   return result;
 }
 
-export async function update(config: I18nConfig, report?: Reporter, concurrency?: number): Promise<void> {
+export async function update(
+  config: I18nConfig,
+  report?: Reporter,
+  concurrency?: number,
+  options?: ExtractionOptions,
+): Promise<void> {
   report?.({ type: 'phase:start', phase: 'update' });
-  await extract(config, report);
+  await extract(config, report, options);
   await translate(config, report, false, concurrency);
   await merge(config, report);
   report?.({
