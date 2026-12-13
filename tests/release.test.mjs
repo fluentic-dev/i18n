@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fingerprint, orderPackages, resolveWorkspaceDependencies } from '../scripts/release.mjs';
+import { checkReleaseVersion, fingerprint, orderPackages, resolveWorkspaceDependencies } from '../scripts/release.mjs';
 
 test('release checksum ignores version/changelog/dev tooling but detects shipped changes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'release-test-'));
@@ -244,4 +244,33 @@ test('interactive commands preserve failure diagnostics for staged-conflict reco
     ]),
     (error) => error.code === 1 && isStagedConflict(error),
   );
+});
+
+test('versioning waits for verified publication, including selective releases and retries', () => {
+  const version = '0.1.0-beta.10';
+  const previous = '0.1.0-beta.9';
+  const core = { name: 'core', version, action: 'publish', checksum: 'a', integrity: 'tar-a' };
+  const cli = { name: 'cli', version, action: 'publish', checksum: 'b', integrity: 'tar-b' };
+  const web = { name: 'web', version: previous, action: 'skip', checksum: 'c' };
+  const plan = { tag: 'beta', version, packages: [core, cli, web] };
+  const check = (packages, overrides = {}) =>
+    checkReleaseVersion({
+      version,
+      tag: 'beta',
+      plan,
+      ledger: { packages },
+      pending: {},
+      ...overrides,
+    });
+
+  assert.throws(() => check({}, { plan: null }), /No matching release plan/);
+  assert.throws(() => check({ web }), /unpublished/);
+  assert.throws(() => check({ core, web }), /Incomplete publication/);
+  assert.throws(() => check({ core, cli }, { pending: { cli } }), /Uploads pending/);
+  assert.throws(() => check({ core, cli: { ...cli, integrity: 'other' } }), /Incomplete publication/);
+  assert.doesNotThrow(() => check({ core, cli, web }));
+
+  const retried = { ...plan, packages: [core, cli, web].map((pkg) => ({ ...pkg, action: 'skip' })) };
+  assert.doesNotThrow(() => check({ core, cli, web }, { plan: retried }));
+  assert.throws(() => check({ web }, { plan: { ...plan, packages: [web] } }), /unpublished/);
 });

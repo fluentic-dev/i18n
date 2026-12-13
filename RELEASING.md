@@ -2,10 +2,26 @@
 
 Changesets keeps the six workspace versions coordinated. Publishing is selective: `pnpm release` compares packed contents with the last verified npm publication and uploads only changed packages by default. A workspace version bump alone does not trigger publication.
 
+## One version per release
+
+**Reuse the current version until every package selected for publication has been verified on npm.** Local builds, tarball installs, additional fixes, documentation updates, and release requests do not consume another beta number. Changesets increments from the local manifests and does not check whether the previous version shipped.
+
+Run `pnpm release:check-version` for a read-only check. It compares the current workspace version and release plan with the verified publication ledger for the channel and checks for pending uploads. Use `pnpm version-packages` for version changes. It runs this check before Changesets. Calling `changeset version` directly bypasses the guard.
+
+| Current state                                          | What to do                                                                                                      |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| All selected packages verified for the current version | Start the next release when there are new user-facing changes. Skipped packages may still be on older versions. |
+| Version assigned, no plan yet                          | Finish preparation at the existing version.                                                                     |
+| Prepared locally, no uploads                           | Rebuild at the same version with `pnpm release:prepare`. Refresh local installs from the rebuilt archives.      |
+| Uploads pending or partly verified                     | Keep the existing tarballs and version. Follow [Publish](#publish) to resume the release when authorized.       |
+| Ledger missing, stale, or inconsistent with npm        | Reconcile the publication records before changing versions. Never advance the ledger by hand.                   |
+
+For example, if the last verified release was beta.9 and beta.10 is already prepared locally, every subsequent local build stays on beta.10. Only after beta.10 is verified can beta.11 be assigned. Check the current plan and ledger together because different packages can legitimately have different npm tags.
+
 ## Prepare
 
-1. Add changesets for user-facing changes.
-2. Run `pnpm version-packages`, then `pnpm install --lockfile-only`.
+1. Review pending changesets and run `pnpm release:check-version`. If the current release is open, follow the table above.
+2. **Once per new release**, run `pnpm version-packages`, then `pnpm install --lockfile-only`. For additional work on an unpublished beta, update the existing changeset, current changelog entries, and release notes together. A new unconsumed changeset will be picked up on the next version bump.
 3. Run `pnpm typecheck` and `pnpm test`.
 4. Run `pnpm release:prepare` to build packages and create the publication plan, selected tarballs, and `SHA256SUMS` in `release/<version>/`.
 5. Review `plan.json`, the changelogs, and the selected archives. Commit the source, versions, lockfile, plan, checksums, and release notes. Tarballs are ignored by Git; retain or attach them to the release.

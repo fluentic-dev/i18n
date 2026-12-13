@@ -227,11 +227,37 @@ export async function publishSelected(selected, operations, {
   }
 }
 
+// Preparation may be repeated at the same version. Only verified publication
+// closes a candidate, including when a retry has rewritten its plan as skips.
+export function checkReleaseVersion({ version, tag, plan, ledger, pending }) {
+  if (Object.keys(pending).length) {
+    throw new Error(`Uploads pending for ${version}. Resume the current release before bumping.`);
+  }
+  if (!plan || plan.version !== version || plan.tag !== tag || !plan.packages.length) {
+    throw new Error(`No matching release plan for ${version}. Run pnpm release:prepare at this version first.`);
+  }
+  const current = plan.packages.filter((pkg) => pkg.version === version);
+  const verified = current.filter((pkg) => {
+    const recorded = ledger.packages[pkg.name];
+    return recorded?.version === version && recorded.checksum === pkg.checksum &&
+      (pkg.action === 'skip' || recorded.integrity === pkg.integrity);
+  });
+  if (!verified.length) {
+    throw new Error(`${version} is unpublished. Reuse it with pnpm release:prepare instead of bumping again.`);
+  }
+  if (verified.length !== current.length) {
+    throw new Error(`Incomplete publication for ${version}. Resume the current release before bumping.`);
+  }
+}
+
 export async function main(args = process.argv.slice(2)) {
-  const valid = new Set(['--baseline', '--prepare', '--publish', '--dry-run']);
+  const valid = new Set(['--baseline', '--prepare', '--publish', '--dry-run', '--check-version']);
   const [mode, selection] = args;
-  if (!valid.has(mode) || args.length > 2 || (selection && (selection !== '--all' || mode === '--baseline'))) {
-    throw new Error('Usage: node scripts/release.mjs --baseline|--prepare|--dry-run|--publish [--all]');
+  if (
+    !valid.has(mode) || args.length > 2 ||
+    (selection && (selection !== '--all' || mode === '--baseline' || mode === '--check-version'))
+  ) {
+    throw new Error('Usage: node scripts/release.mjs --check-version|--baseline|--prepare|--dry-run|--publish [--all]');
   }
   const pre = existsSync(join(root, '.changeset/pre.json')) ? json(join(root, '.changeset/pre.json')) : null;
   const tag = pre?.mode === 'pre' ? pre.tag : 'latest';
@@ -243,6 +269,32 @@ export async function main(args = process.argv.slice(2)) {
       return { directory: path, manifest: json(join(path, 'package.json')) };
     }).filter(({ manifest }) => !manifest.private),
   );
+  if (mode === '--check-version') {
+    const versions = new Set(packages.map(({ manifest }) => manifest.version));
+    if (versions.size !== 1) throw new Error('Expected the coordinated workspace release version');
+    const version = packages[0].manifest.version;
+    // Changesets enters pre mode before assigning the channel's first version.
+    if (pre?.mode === 'pre' && !version.includes('-') && !pre.changesets.length) return;
+    const channel = pre?.mode === 'exit' ? pre.tag : tag;
+    const output = join(root, 'release', version);
+    const pending = join(output, `pending-${channel}.json`);
+    const plan = join(output, 'plan.json');
+    const baseline = join(root, 'release', `published-${channel}.json`);
+    if (!existsSync(baseline)) throw new Error(`Missing publication ledger: ${baseline}`);
+    const ledger = json(baseline);
+    if (ledger.fingerprintVersion !== fingerprintVersion || ledger.tag !== channel) {
+      throw new Error('Incompatible release baseline');
+    }
+    checkReleaseVersion({
+      version,
+      tag: channel,
+      ledger,
+      plan: existsSync(plan) ? json(plan) : null,
+      pending: existsSync(pending) ? json(pending) : {},
+    });
+    console.log(`Verified publication of ${version}. A new version may be prepared.`);
+    return;
+  }
   const temp = mkdtempSync(join(tmpdir(), 'fluentic-release-'));
   try {
     if (mode === '--baseline') {

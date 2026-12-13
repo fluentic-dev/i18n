@@ -2,6 +2,10 @@
 
 Thanks for helping improve Fluentic i18n. The project is currently pre-release, so public APIs may still change while the first npm release is prepared.
 
+Use fictional or generic examples throughout the repository. Keep private organization names, project names, local paths, and customer data out of source code, tests, documentation, and release artifacts.
+
+Before changing package versions, follow [One version per release](./RELEASING.md#one-version-per-release). Reuse an unpublished beta for local installs and repeat preparations.
+
 ## Development setup
 
 Requirements:
