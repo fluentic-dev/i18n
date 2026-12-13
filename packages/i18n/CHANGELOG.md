@@ -1,5 +1,9 @@
 # @fluentic/i18n
 
+## 0.1.0-beta.13
+
+No new core package. The published version remains `0.1.0-beta.12`.
+
 ## 0.1.0-beta.12
 
 ### Patch Changes

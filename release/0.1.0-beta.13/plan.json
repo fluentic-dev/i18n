@@ -1,0 +1,55 @@
+{
+  "fingerprintVersion": 1,
+  "version": "0.1.0-beta.13",
+  "tag": "beta",
+  "packages": [
+    {
+      "name": "@fluentic/i18n",
+      "action": "skip",
+      "version": "0.1.0-beta.12",
+      "workspaceVersion": "0.1.0-beta.13",
+      "checksum": "6afccc6b5bc583c1c1c76b218a120ead8b9ed4872bc0fc6ca195443d203057f8"
+    },
+    {
+      "name": "@fluentic/i18n-compiler",
+      "action": "publish",
+      "version": "0.1.0-beta.13",
+      "previousVersion": "0.1.0-beta.12",
+      "checksum": "15d78a0b963903988f6db0f6aa35f317f9599dc04de089c24506b878a2e1ddcc",
+      "tarball": "fluentic-i18n-compiler-0.1.0-beta.13.tgz",
+      "sha256": "31a2be112ff8c77d14e442991008c0318e749eb341cee775c30beb31e2a15c7d",
+      "integrity": "sha512-xYNxTNdQzjGeRpiFJkobMk8dkO7Ho63yGluV9PoZVB1c+a8qCyVoUzNhQwtLc/WLiNI6m+N/q1bn82DZmWWAzg=="
+    },
+    {
+      "name": "@fluentic/i18n-cli",
+      "action": "publish",
+      "version": "0.1.0-beta.13",
+      "previousVersion": "0.1.0-beta.12",
+      "checksum": "df8515f548c248d407af742c4ab033a26eea4f8ac235e10f9a9c80f1660f7dda",
+      "tarball": "fluentic-i18n-cli-0.1.0-beta.13.tgz",
+      "sha256": "6ce3f060dbac7c6479d30307d85d0a5edc46c442c1280e7f9812eac67367ec00",
+      "integrity": "sha512-H3Za6GSKsjkFrkFWObeKWA7KeLTOH7JdVKfSYKWGvsdaiuWZVNXiMtROm9ZrXsKmfU3J+XWk2d9ucqgUdu4pWw=="
+    },
+    {
+      "name": "@fluentic/i18n-nextjs",
+      "action": "skip",
+      "version": "0.1.0-beta.8",
+      "workspaceVersion": "0.1.0-beta.13",
+      "checksum": "5aa95e8f71d5c952fc2694195154a7cb6926c45393adc7aa2536462b12d43b68"
+    },
+    {
+      "name": "@fluentic/i18n-rn",
+      "action": "skip",
+      "version": "0.1.0-beta.8",
+      "workspaceVersion": "0.1.0-beta.13",
+      "checksum": "52c0d14f33ec19d2eaaefc675ec5fea605ae535fa0d385d8d99e78c5dc05eeed"
+    },
+    {
+      "name": "@fluentic/i18n-web",
+      "action": "skip",
+      "version": "0.1.0-beta.8",
+      "workspaceVersion": "0.1.0-beta.13",
+      "checksum": "c3eaf1a71d7fdd64637f449be1003f65e1536cef55c69e1eb6c31c74812a7139"
+    }
+  ]
+}

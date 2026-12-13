@@ -1,5 +1,9 @@
 # @fluentic/i18n-web
 
+## 0.1.0-beta.13
+
+No new adapter package. The published version remains `0.1.0-beta.8`.
+
 ## 0.1.0-beta.12
 
 ### Patch Changes

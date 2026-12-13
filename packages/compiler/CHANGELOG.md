@@ -1,5 +1,11 @@
 # @fluentic/i18n-compiler
 
+## 0.1.0-beta.13
+
+### Patch Changes
+
+- Default term-based matching rules to `match: 'exact'`. The compiler continues to use `@fluentic/i18n@0.1.0-beta.12`.
+
 ## 0.1.0-beta.12
 
 ### Patch Changes

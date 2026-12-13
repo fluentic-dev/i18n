@@ -1,5 +1,14 @@
 # @fluentic/i18n-cli
 
+## 0.1.0-beta.13
+
+### Patch Changes
+
+- Accept plain strings in `lint.forbiddenMessages` as case-sensitive exact matches. Term-based rules in `forbiddenMessages` and `parameterChecks.skip` now default to `match: 'exact'`.
+- Run source checks during `extract` and `update` when `lint` is configured. Errors stop catalog synchronization and translation. Use `--no-lint` to skip these checks or `--strict` to fail on warnings too.
+- Updated dependencies
+  - @fluentic/i18n-compiler@0.1.0-beta.13
+
 ## 0.1.0-beta.12
 
 ### Patch Changes
