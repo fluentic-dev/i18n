@@ -1,3 +1,4 @@
+import { type ProviderDefaults, providerDefaults } from './provider';
 import { validateXml } from './translator-xml';
 import type { DefinedTranslator, TranslationRequest, Translator, TranslatorOptions } from './types';
 import { validateTranslationOptions } from './validate-translators';
@@ -11,12 +12,15 @@ export function defineTranslator(options: TranslatorOptions): DefinedTranslator 
   validateXml(options, 'translator');
   validateTranslationOptions(options, 'translator');
   if (typeof options.translate !== 'function') throw new Error('translator.translate must be a function');
+  const defaults = (options as ProviderDefaults)[providerDefaults];
   return Object.freeze({
+    ...(defaults && { [providerDefaults]: defaults }),
     concurrency: options.concurrency ?? 1,
     plural: options.plural,
     translate: options.translate,
     support: options.support,
     context: options.context,
+    sourceContext: options.sourceContext,
     batch: options.batch ?? 50,
     xml: options.xml ?? false,
   });

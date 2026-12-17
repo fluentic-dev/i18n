@@ -5,21 +5,31 @@ import path from 'node:path';
 import { compareMessages, extractWithCache } from './cache';
 import { messageContract as contract } from './catalog-validation';
 import { type I18nConfig, prepareConfig } from './config';
-import { configuredConverter, exportPlural, importDestination } from './converter';
+import {
+  configuredConverter,
+  exportContext,
+  exportPlural,
+  exportSelection,
+  importDestination,
+  selectRecords,
+  validateSelection,
+} from './converter';
 import { displayPath } from './display-path';
 import { errorMessage, GuidanceError } from './errors';
 import type { Reporter } from './events';
 import { parseExchangeJson as parseJson } from './exchange-json';
 import { noSymlinks } from './exchange-paths';
 import { serializeJsonl } from './jsonl';
+import { composeSourceContext, indexSource, needsCode, serializeContext } from './source-context';
 import { getPaths, readMeta, readRecords } from './store';
 import { adaptIcuPlurals } from './translation-message';
-import type { ExportOptions, ImportOptions, MessageRecord } from './types';
+import type { ExportOptions, ExportSelection, ImportOptions, MessageRecord } from './types';
 
 export type HandoffOptions = { directory?: string; };
 type Manifest = {
   format: 'handoff';
-  version: 1;
+  version: 1 | 2;
+  selection?: ExportSelection;
   source: string;
   messages: string;
   entries: Record<string, string>;
@@ -53,15 +63,18 @@ async function contents(file: string): Promise<string> {
   }
 }
 
-function guide(root: string, source: string): string {
+const defaultSelection: ExportSelection = { from: 'merged', include: 'missing' };
+
+function guide(root: string, source: string, selection: ExportSelection): string {
   return `Translate every JSON file in ${JSON.stringify(path.join(root, 'input'))} from ${JSON.stringify(source)}.\n` +
     `Each filename identifies its target locale. Write matching files into ${
       JSON.stringify(path.join(root, 'output'))
     }.\n` +
-    'Input contains only currently missing translations and replaces the previous input set.\n' +
+    `Input selection: ${selection.include} messages from the ${selection.from} layer. This replaces the previous input set.\n` +
+    'Review any existing translations in context.json under translations[locale] before reusing earlier results.\n' +
     'Output may contain previous results. Reuse valid translations for matching keys, then update output to match the current input exactly; remove obsolete output keys and files.\n' +
     'Input values are source strings. Keep every key and replace each value with a nonempty translated string.\n' +
-    'If context.json exists in the handoff root, use its context, notes, metadata and templates for the corresponding keys. Each templates entry provides source wording in the target locale’s plural structure. Translate all branches.\n' +
+    'If context.json exists in the handoff root, use its context, notes, metadata, sourceContext and templates for the corresponding keys. Each templates entry provides source wording in the target locale’s plural structure. Translate all branches.\n' +
     'Preserve ICU argument names, types, number/date styles, select keys, plural offsets and exact-number cases, and rich-text tags.\n' +
     'Translate ICU branch text; plural categories may change for the target language, but always include other.\n' +
     'Use valid UTF-8 JSON objects with no comments, duplicate keys, extra keys, or Markdown fences.\n' +
@@ -93,9 +106,15 @@ export async function exportHandoff(
   if (fingerprint(messages) !== fingerprint(current)) {
     throw new Error('Source catalog is out of date. Run fluentic-i18n extract, then export handoff again.');
   }
+  const converter = configuredConverter(config.converter, 'handoff');
+  const selection = exportSelection(config, converter, options, 'missing');
+  const isDefault = selection.from === 'merged' && selection.include === 'missing';
+  const label = selection.include === 'missing' ? 'missing' : 'selected';
   const manifest: Manifest = {
     format: 'handoff',
-    version: 1,
+    // Older importers assume every key was missing in both layers.
+    version: isDefault ? 1 : 2,
+    ...(!isDefault && { selection }),
     source: prepared.languages.source,
     messages: fingerprint(messages),
     entries: {},
@@ -143,27 +162,34 @@ export async function exportHandoff(
   const files = new Map<string, string>();
   const context: Record<
     string,
-    { templates?: Record<string, string>; context?: string; notes?: string[]; meta?: MessageRecord['meta']; }
+    {
+      sourceContext?: ReturnType<typeof serializeContext>;
+      templates?: Record<string, string>;
+      translations?: Record<string, string>;
+      context?: string;
+      notes?: string[];
+      meta?: MessageRecord['meta'];
+    }
   > = {};
-  const plural = exportPlural(config, configuredConverter(config.converter, 'handoff'), options);
+  const plural = exportPlural(config, converter, options);
+  const setting = exportContext(config, converter, options);
+  let index: Awaited<ReturnType<typeof indexSource>> | undefined;
   for (const language of prepared.languages.targets) {
     const paths = getPaths(prepared, language);
     const auto = await readRecords(paths.auto, messages);
     const manual = await readRecords(paths.manual, messages);
-    const existing = new Set([...auto, ...manual].filter((item) => item.translation).map((item) => item.id));
-    const missing = messages.filter((item) => !existing.has(item.id));
+    const records = selectRecords(messages, auto, manual, selection);
     report?.({
       type: 'info',
-      message: `${language}: ${missing.length} missing translations`,
+      message: `${language}: ${records.length} ${label} translations`,
       details: {
-        [language]: missing.length
-          ? `${missing.length} missing · input/${language}.json`
-          : 'up to date; no missing translations',
+        [language]: records.length ? `${records.length} ${label} · input/${language}.json` : `no ${label} translations`,
       },
     });
-    if (!missing.length) continue;
+    if (!records.length) continue;
+    if (setting && !index) index = await indexSource(prepared, setting.format === 'structured' && needsCode(setting));
     const input: Record<string, string> = {};
-    for (const item of missing) {
+    for (const item of records) {
       compileMessage(item.source);
       const key = keyFor(item.id);
       input[key] = item.source;
@@ -173,6 +199,14 @@ export async function exportHandoff(
         targetLanguageId: language,
         plural,
       });
+      if (item.translation) {
+        const info = context[key] ??= {};
+        (info.translations ??= Object.create(null))[language] = item.translation;
+      }
+      if (setting && index && context[key]?.sourceContext === undefined) {
+        const hints = composeSourceContext(index, item, setting);
+        context[key] = { ...context[key], sourceContext: serializeContext(hints, setting.format) };
+      }
       if (template !== item.source || item.context || item.notes.length || item.meta !== undefined) {
         context[key] = {
           ...context[key],
@@ -241,16 +275,16 @@ export async function exportHandoff(
     if (canClean) await rm(stage, { recursive: true, force: true });
   }
   const instructions = files.size
-    ? guide(root, prepared.languages.source)
-    : `No missing translations. Input folder refreshed: ${
+    ? guide(root, prepared.languages.source, selection)
+    : `No ${label} translations. Input folder refreshed: ${
       displayPath(path.join(root, 'input'))
     }. Existing output was preserved.\n`;
-  const missingCount = Object.values(manifest.languages).reduce((total, entry) => total + entry.keys.length, 0);
+  const selectedCount = Object.values(manifest.languages).reduce((total, entry) => total + entry.keys.length, 0);
   report?.({
     type: 'info',
     message: 'Handoff prepared',
     details: {
-      Messages: `${missingCount} missing ${missingCount === 1 ? 'translation' : 'translations'}`,
+      Messages: `${selectedCount} ${label} ${selectedCount === 1 ? 'translation' : 'translations'}`,
       Files: `${files.size} ${files.size === 1 ? 'locale file' : 'locale files'} prepared`,
       Input: displayPath(path.join(root, 'input')),
       Output: `${displayPath(path.join(root, 'output'))} (existing results preserved)`,
@@ -260,13 +294,18 @@ export async function exportHandoff(
     report?.({ type: 'file:processed', file: path.join(root, file) });
   }
   if (files.size) report?.({ type: 'info', message: 'Copy this to your coding agent', block: instructions });
-  else report?.({ type: 'info', message: 'No missing translations; nothing to send to your coding agent.' });
+  else report?.({ type: 'info', message: `No ${label} translations; nothing to send to your coding agent.` });
   return instructions;
 }
 
 function validateManifest(value: unknown): asserts value is Manifest {
   if (
-    !object(value) || value.format !== 'handoff' || value.version !== 1 || typeof value.source !== 'string' ||
+    !object(value) || value.format !== 'handoff' || (value.version !== 1 && value.version !== 2) ||
+    (value.version === 1
+      ? value.selection !== undefined
+      : !object(value.selection) || typeof value.selection.from !== 'string' ||
+        typeof value.selection.include !== 'string') ||
+    typeof value.source !== 'string' ||
     typeof value.messages !== 'string' || !object(value.entries) || !object(value.languages) ||
     (Object.keys(value.entries).length === 0) !== (Object.keys(value.languages).length === 0) ||
     (value.nextId !== undefined &&
@@ -276,6 +315,7 @@ function validateManifest(value: unknown): asserts value is Manifest {
   ) {
     throw new Error('Invalid handoff manifest. Export a fresh handoff; do not edit manifest.json.');
   }
+  if (value.version === 2) validateSelection(value.selection as ExportSelection, 'manifest.selection');
   checkLanguages(Object.keys(value.languages));
   for (const entry of Object.values(value.languages)) {
     if (
@@ -317,11 +357,13 @@ export async function importHandoff(
       'Handoff is stale: source messages or language configuration changed. Run extract and export a fresh handoff. No translations were changed.',
     );
   }
+  const selection = manifest.selection ?? defaultSelection;
   if (!Object.keys(manifest.languages).length) {
+    const label = selection.include === 'missing' ? 'missing' : 'selected';
     report?.({
       type: 'info',
-      message: 'No missing translations in this handoff; nothing to import.',
-      details: { Imported: '0', Files: '0 updated', Status: 'No missing translations; nothing to import' },
+      message: `No ${label} translations in this handoff; nothing to import.`,
+      details: { Imported: '0', Files: '0 updated', Status: `No ${label} translations; nothing to import` },
     });
     return;
   }
@@ -361,9 +403,9 @@ export async function importHandoff(
     }
     const manual = await readRecords(paths.manual, messages);
     const auto = await readRecords(paths.auto, messages);
-    const existing = new Set([...manual, ...auto].filter((item) => item.translation).map((item) => item.id));
-    if (entry.keys.some((key) => existing.has(manifest.entries[key]))) {
-      throw new Error('Manifest includes an already translated message. Export a fresh handoff.');
+    const selected = new Set(selectRecords(messages, auto, manual, selection).map((item) => item.id));
+    if (entry.keys.length !== selected.size || entry.keys.some((key) => !selected.has(manifest.entries[key]))) {
+      throw new Error('Manifest keys do not match the exported selection. Export a fresh handoff.');
     }
     let output: Record<string, unknown>;
     try {

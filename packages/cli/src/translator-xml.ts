@@ -7,18 +7,7 @@ import type {
   XmlConverterOptions,
   XmlElementOptions,
 } from './translator-xml-types';
-import type { TranslationRequest, TranslatorOptions, TranslatorXmlOptions } from './types';
-
-// A provider factory needs the project environment before message preparation.
-export const xmlDefaults = Symbol.for('@fluentic/i18n-cli/xmlDefaults');
-type ProviderXml = TranslatorXmlOptions & {
-  [xmlDefaults]?: (env: TranslationRequest['env']) => TranslatorXmlOptions;
-};
-
-export function resolveTranslatorXml(xml: boolean | ProviderXml, env: TranslationRequest['env']) {
-  if (typeof xml === 'boolean' || !xml[xmlDefaults]) return xml;
-  return { ...xml[xmlDefaults](env), ...xml };
-}
+import type { TranslatorOptions } from './types';
 
 export function elementWriter(options: XmlElementOptions, fallback: string) {
   const tag = options.tag ?? fallback;

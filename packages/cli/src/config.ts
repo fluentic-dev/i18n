@@ -1,7 +1,7 @@
 import type { MessageMatchRule, ParameterChecks } from '@fluentic/i18n-compiler';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { validateConverter } from './converter';
+import { validateConverter, validateExportContext, validateSelection } from './converter';
 import { displayPath } from './display-path';
 import { contextualError } from './errors';
 import type {
@@ -56,7 +56,7 @@ export type I18nConfig = {
   translator?: Translator | Translator[];
   /** Resolve providers once per automatic translation run. Takes precedence over translator. */
   getTranslator?: (context: Pick<TranslationRequest, 'env'>) => I18nConfig['translator'];
-  /** Default plural templates for exports. Individual converters can override this. */
+  /** Default selection, plural templates and source context for exports. Individual converters can override this. */
   export?: ConverterOptions;
   /** Destination for all imports. Defaults to auto. */
   import?: Pick<ImportOptions, 'to'>;
@@ -291,9 +291,11 @@ export function validateConfig(config: I18nConfig): void {
   if (config.export !== undefined) {
     if (!object(config.export)) fail('export', 'must be an object');
     for (const key of Object.keys(config.export)) {
-      if (key !== 'plural') fail('export.' + key, 'is not supported');
+      if (!['plural', 'sourceContext', 'from', 'include'].includes(key)) fail('export.' + key, 'is not supported');
     }
-    validateTranslationOptions(config.export, 'export');
+    validateTranslationOptions({ plural: config.export.plural }, 'export');
+    validateExportContext(config.export.sourceContext, 'export');
+    validateSelection(config.export, 'export');
   }
   if (config.import !== undefined) {
     if (!object(config.import)) fail('import', 'must be an object');

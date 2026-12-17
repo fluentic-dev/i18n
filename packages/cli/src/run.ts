@@ -4,7 +4,7 @@ import { rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { compareMessages, type ExtractStats, extractWithCache } from './cache';
 import { getConfigEnv, type I18nConfig, prepareConfig } from './config';
-import { exportPlural, importDestination } from './converter';
+import { exportContext, exportPlural, exportSelection, importDestination, selectRecords } from './converter';
 import { resolveConverter } from './converters';
 import { displayPath } from './display-path';
 import { contextualError, errorMessage } from './errors';
@@ -12,9 +12,10 @@ import type { Reporter } from './events';
 import { noSymlinks } from './exchange-paths';
 import { hashText } from './hash';
 import { checkForbiddenMessages, type LintDiagnostic, reportDiagnostics } from './lint';
+import { resolveProvider } from './provider';
+import { composeSourceContext, indexSource, needsCode } from './source-context';
 import { getPaths, readMeta, readRecords, recordId, writeJson, writeMeta, writeRecords } from './store';
 import { adaptIcuPlurals, prepareMessage } from './translation-message';
-import { resolveTranslatorXml } from './translator-xml';
 import type {
   DefinedTranslator,
   ExchangeOptions,
@@ -165,7 +166,7 @@ export async function moveTranslations(config: I18nConfig, to: 'auto' | 'manual'
       else if (existing === row.translation) matched++;
       else conflicts++;
     }
-    pending.push({ language, paths, count, records: combineLayers(messages, auto, manual) });
+    pending.push({ language, paths, count, records: selectRecords(messages, auto, manual) });
   }
   const blanks = mergeLayer(messages, [], from);
   const format = new Intl.NumberFormat('en-US').format;
@@ -329,6 +330,7 @@ async function translate(
     });
     return;
   }
+  let index: Awaited<ReturnType<typeof indexSource>> | undefined;
   let totalTranslated = 0;
   let totalMissing = 0;
   const source = await readMessages(prepared);
@@ -377,8 +379,19 @@ async function translate(
     let translated: TranslationRecord[];
     try {
       const settings = config.translation;
+      const provider = resolveProvider(translator, env);
+      const setting = provider.sourceContext;
+      if (setting) {
+        const needCode = needsCode(setting);
+        if (!index || (needCode && !index.includesCode)) index = await indexSource(prepared, needCode);
+        const usageIndex = index;
+        request.items = items.map((item) => ({
+          ...item,
+          sourceContext: composeSourceContext(usageIndex, item, setting),
+        }));
+      }
       const effective = {
-        ...translator,
+        ...provider,
         batch: settings?.batch ?? translator.batch,
         plural: settings?.plural ?? translator.plural,
       };
@@ -441,7 +454,7 @@ function normalizeTranslator(translator: Translator): DefinedTranslator {
 }
 
 async function translateLanguage(
-  translator: DefinedTranslator,
+  translator: DefinedTranslator & { sharedContext: boolean; },
   request: TranslationRequest,
   file: string,
   auto: TranslationRecord[],
@@ -450,7 +463,7 @@ async function translateLanguage(
 ) {
   const translated = new Map<string, TranslationRecord>();
   const groups = new Map<string | undefined, TranslationItem[]>();
-  const xml = resolveTranslatorXml(translator.xml, request.env);
+  const xml = translator.xml;
   const enabled = typeof xml === 'boolean' ? xml : xml.enabled !== false;
   const collectors = new Map<string, (value: string) => void>();
   for (const original of request.items) {
@@ -466,7 +479,10 @@ async function translateLanguage(
     function finish() {
       try {
         const translation = restore(values);
-        if (translation) translated.set(original.id, { ...original, translation, origin: 'auto' });
+        if (translation) {
+          const { sourceContext: _usage, ...record } = original;
+          translated.set(original.id, { ...record, translation, origin: 'auto' });
+        }
       } catch (error) {
         throw contextualError(`Invalid automatic translation of ${JSON.stringify(original.source)}`, error);
       }
@@ -479,7 +495,8 @@ async function translateLanguage(
     if (hint !== undefined && typeof hint !== 'string') {
       throw new Error('Translator context must return a string or undefined');
     }
-    const context = hint?.trim() || undefined;
+    const generated = translator.sharedContext ? original.sourceContext?.text : undefined;
+    const context = [...new Set([hint?.trim(), generated].filter(Boolean))].join('\n') || undefined;
     const items = groups.get(context) ?? [];
     groups.set(context, items);
     chunks.forEach((source, chunkIndex) => {
@@ -657,7 +674,7 @@ export async function exportTranslations(
   await noSymlinks(root, root);
   const plural = exportPlural(config, handler.converter, options);
   if (handler.kind === 'folder') {
-    await handler.export(config, { directory: root, plural }, report);
+    await handler.export(config, { ...options, directory: root, plural }, report);
     report?.({
       type: 'phase:end',
       phase: 'export',
@@ -673,19 +690,39 @@ export async function exportTranslations(
     );
   }
   const { mkdir, writeFile } = await import('node:fs/promises');
+  const selection = exportSelection(config, converter, options);
+  const messages = await readMessages(prepared);
+  const setting = exportContext(config, converter, options);
+  const index = setting ? await indexSource(prepared, needsCode(setting)) : undefined;
   const pending: Array<{ target: string; content: string | Uint8Array; }> = [];
   const seen = new Set<string>();
   for (const languageId of prepared.languages.targets) {
-    const records = await readableMerged(prepared, languageId);
+    const paths = getPaths(prepared, languageId);
+    const records = selectRecords(
+      messages,
+      selection.from === 'manual' ? [] : await readRecords(paths.auto, messages),
+      selection.from === 'auto' ? [] : await readRecords(paths.manual, messages),
+      selection,
+    );
     const exportRoot = path.join(root, languageId);
     let result;
     try {
       const sourceLanguageId = prepared.languages.source;
       const items = records.map((item) => {
         const template = adaptIcuPlurals(item.source, { sourceLanguageId, targetLanguageId: languageId, plural });
-        return template === item.source ? item : { ...item, template };
+        return {
+          ...item,
+          ...(template !== item.source && { template }),
+          ...(setting && index && { sourceContext: composeSourceContext(index, item, setting) }),
+        };
       });
-      result = await converter.export({ sourceLanguageId, languageId, items });
+      result = await converter.export({
+        ...selection,
+        sourceLanguageId,
+        languageId,
+        items,
+        ...(setting && { sourceContextFormat: setting.format ?? 'text' }),
+      });
       if (
         !result || !Array.isArray(result.files) || result.files.some((file) =>
           !file || typeof file.path !== 'string' ||
@@ -893,21 +930,7 @@ async function readableMerged(
   const paths = getPaths(config, languageId);
   const autoRecords = await readRecords(paths.auto, messages);
   const manualRecords = await readRecords(paths.manual, messages);
-  return combineLayers(messages, autoRecords, manualRecords);
-}
-
-function combineLayers(
-  messages: MessageRecord[],
-  autoRecords: TranslationRecord[],
-  manualRecords: TranslationRecord[],
-): TranslationRecord[] {
-  const auto = new Map(autoRecords.map((item) => [item.id, item]));
-  const manual = new Map(manualRecords.map((item) => [item.id, item]));
-  return messages.map((item) => ({
-    ...item,
-    translation: manual.get(item.id)?.translation || auto.get(item.id)?.translation || '',
-    origin: manual.get(item.id)?.translation ? 'manual' : 'auto',
-  }));
+  return selectRecords(messages, autoRecords, manualRecords);
 }
 
 async function syncTranslationFiles(

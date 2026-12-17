@@ -4,6 +4,8 @@ import type { I18nConfig } from './config';
 import { configuredConverter, defineConverter } from './converter';
 import { parseExchangeJson } from './exchange-json';
 import { exportHandoff, importHandoff } from './handoff';
+import { readPo, writePo } from './po';
+import { contextField, serializeContext } from './source-context';
 import { recordId } from './store';
 import type { Converter, ConverterImportInput, ConverterOptions, TranslationRecord } from './types';
 
@@ -49,7 +51,12 @@ function fileText(input: ConverterImportInput, name: string): string {
 
 const json = {
   name: 'json',
-  export: ({ items }) => ({ files: [{ path: 'messages.json', content: JSON.stringify(items, null, 2) + '\n' }] }),
+  export: ({ items, sourceContextFormat }) => {
+    const rows = items.map((item) =>
+      item.sourceContext ? { ...item, sourceContext: serializeContext(item.sourceContext, sourceContextFormat) } : item
+    );
+    return { files: [{ path: 'messages.json', content: JSON.stringify(rows, null, 2) + '\n' }] };
+  },
   import: (input) => {
     const value = parseExchangeJson(fileText(input, 'messages.json'));
     if (!Array.isArray(value)) throw new Error('Expected a JSON array of translation records');
@@ -101,16 +108,23 @@ function parseCsv(text: string): string[][] {
 
 const csv = {
   name: 'csv',
-  export: ({ items }) => {
+  export: ({ items, sourceContextFormat }) => {
+    const hints = Boolean(sourceContextFormat) || items.some((item) => item.sourceContext);
     const templates = items.some((item) => item.template !== undefined);
     return {
       files: [{
         path: 'messages.csv',
         content: [
-          ['context', 'source', 'translation', ...(templates ? ['template'] : [])],
+          ['context', 'source', 'translation', ...(templates ? ['template'] : []), ...(hints ? ['sourceContext'] : [])],
           ...items.map((
             item,
-          ) => [item.context ?? '', item.source, item.translation, ...(templates ? [item.template ?? ''] : [])]),
+          ) => [
+            item.context ?? '',
+            item.source,
+            item.translation,
+            ...(templates ? [item.template ?? ''] : []),
+            ...(hints ? [item.sourceContext ? contextField(item.sourceContext, sourceContextFormat) : ''] : []),
+          ]),
         ]
           .map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\r\n') + '\r\n',
       }],
@@ -119,7 +133,9 @@ const csv = {
   import: (input) => {
     const [header, ...rows] = parseCsv(fileText(input, 'messages.csv'));
     if (
-      !header || header.length !== (header.includes('template') ? 4 : 3) || new Set(header).size !== header.length ||
+      !header ||
+      header.some((key) => !['context', 'source', 'translation', 'template', 'sourceContext'].includes(key)) ||
+      new Set(header).size !== header.length ||
       !['context', 'source', 'translation'].every((column) => header.includes(column))
     ) {
       throw new Error('CSV header must contain context,source,translation (each exactly once)');
@@ -162,7 +178,7 @@ function textOnly(element: Element): string {
 }
 const xliff = {
   name: 'xliff',
-  export: ({ sourceLanguageId, languageId, items }) => {
+  export: ({ sourceLanguageId, languageId, items, sourceContextFormat }) => {
     if (!sourceLanguageId) throw new Error('XLIFF export requires sourceLanguageId');
     const units = items.map((item) => {
       const id = createHash('sha256').update(item.id).digest('hex');
@@ -174,6 +190,11 @@ const xliff = {
           }</context></context-group>\n`
           : '') +
         (item.template ? `        <note from="fluentic-template">${xml(item.template)}</note>\n` : '') +
+        (item.sourceContext
+          ? `        <note from="fluentic-source-context">${
+            xml(contextField(item.sourceContext, sourceContextFormat))
+          }</note>\n`
+          : '') +
         item.notes.map((note) => `        <note>${xml(note)}</note>\n`).join('') +
         '      </trans-unit>';
     }).join('\n');
@@ -227,28 +248,77 @@ const xliff = {
         source: textOnly(one(unit, 'source')),
         translation: textOnly(one(unit, 'target')),
         context: contexts.length ? textOnly(contexts[0]) : null,
-        notes: children(unit, 'note').filter((note) => note.getAttribute('from') !== 'fluentic-template').map(textOnly),
+        notes: children(unit, 'note').filter((note) =>
+          !['fluentic-template', 'fluentic-source-context'].includes(note.getAttribute('from') ?? '')
+        ).map(textOnly),
       });
     });
   },
 } satisfies Converter;
 
+const po = {
+  name: 'po',
+  export: (input) => ({ files: [{ path: 'messages.po', content: writePo(input) }] }),
+  import: (input) => readPo(fileText(input, 'messages.po'), input.languageId).map(record),
+} satisfies Converter;
+
+export function createPoConverter(options: ConverterOptions = {}) {
+  return defineConverter({
+    ...po,
+    plural: options.plural,
+    from: options.from,
+    include: options.include,
+    sourceContext: options.sourceContext,
+  });
+}
+
 export function createJsonConverter(options: ConverterOptions = {}) {
-  return defineConverter({ ...json, plural: options.plural });
+  return defineConverter({
+    ...json,
+    plural: options.plural,
+    from: options.from,
+    include: options.include,
+    sourceContext: options.sourceContext,
+  });
 }
 export function createCsvConverter(options: ConverterOptions = {}) {
-  return defineConverter({ ...csv, plural: options.plural });
+  return defineConverter({
+    ...csv,
+    plural: options.plural,
+    from: options.from,
+    include: options.include,
+    sourceContext: options.sourceContext,
+  });
 }
 export function createXliffConverter(options: ConverterOptions = {}) {
-  return defineConverter({ ...xliff, plural: options.plural });
+  return defineConverter({
+    ...xliff,
+    plural: options.plural,
+    from: options.from,
+    include: options.include,
+    sourceContext: options.sourceContext,
+  });
 }
 
 // The handoff workflow operates on the whole directory, not individual locale files.
 export function createHandoffConverter(options: ConverterOptions = {}) {
-  return defineConverter({ name: 'handoff', kind: 'folder', plural: options.plural });
+  return defineConverter({
+    name: 'handoff',
+    kind: 'folder',
+    plural: options.plural,
+    from: options.from,
+    include: options.include,
+    sourceContext: options.sourceContext,
+  });
 }
 
-const builtins = [createJsonConverter(), createCsvConverter(), createXliffConverter(), createHandoffConverter()];
+const builtins = [
+  createJsonConverter(),
+  createCsvConverter(),
+  createXliffConverter(),
+  createHandoffConverter(),
+  createPoConverter(),
+];
 export function resolveConverter(config: I18nConfig, name: string) {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)) throw new Error(`Invalid converter name: ${JSON.stringify(name)}`);
   const list = config.converter === undefined

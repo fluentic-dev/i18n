@@ -21,7 +21,7 @@ export function compareMessages(a: MessageRecord, b: MessageRecord): number {
   return compareText(a.context ?? '', b.context ?? '') || compareText(a.source, b.source);
 }
 
-const CACHE_VERSION = 6;
+const CACHE_VERSION = 7;
 export type ExtractStats = { files: number; cached: number; parsed: number; skipped: number; removed: number; };
 
 type FileHash = { hash: number; size: number; updated: number; };
@@ -65,7 +65,7 @@ function validExtract(value: ExtractCache): boolean {
   );
 }
 
-function mayContainMessages(text: string): boolean {
+export function mayContainMessages(text: string): boolean {
   return /(?:from\s*|require\s*\(\s*)['"]@fluentic\/i18n(?:\/core)?['"]/.test(text) &&
     /(?:\.\s*(?:msg|text|jsx)|\[\s*['"](?:msg|text|jsx)['"]\s*\])\s*\(/.test(text);
 }

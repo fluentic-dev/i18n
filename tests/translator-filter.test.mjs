@@ -48,6 +48,7 @@ test('package exports providers only through the translators subpath', async () 
     'createCsvConverter',
     'createHandoffConverter',
     'createJsonConverter',
+    'createPoConverter',
     'createXliffConverter',
   ]);
   for (const name of Object.keys(converters)) assert.equal(name in main, false);

@@ -60,7 +60,7 @@ test('unknown formats include available built-ins and configured converters', as
   for (const command of ['export', 'import']) {
     const result = f.run(command, 'handoff5');
     failed(result, new RegExp(`${command} failed.*Unknown converter "handoff5"`));
-    assert.match(result.stderr, /Available formats: json, csv, xliff, handoff, vendor/);
+    assert.match(result.stderr, /Available formats: json, csv, xliff, handoff, po, vendor/);
     assert.match(result.stderr, /config.converter/);
     assert.doesNotMatch(result.stdout, /DONE/);
   }
@@ -576,4 +576,37 @@ test('import defaults to auto and CLI flags override the configured destination'
   failed(f.run('import', 'json'), /import.to/);
   await f.configure("export: { plural: { expand: 'other' } }");
   failed(f.run('export', 'json'), /export.plural.expand/);
+});
+
+test('export source context switches override the project setting', async (t) => {
+  const f = await fixture(t);
+  assert.equal(f.run('extract').status, 0);
+  const file = path.join(f.root, 'data/exports/json/fr/messages.json');
+  assert.equal(f.run('export', 'json', '--source-context').status, 0);
+  assert.match(await readFile(file, 'utf8'), /sourceContext/);
+  await f.configure('export:{sourceContext:true}');
+  assert.equal(f.run('export', 'json', '--no-source-context').status, 0);
+  assert.doesNotMatch(await readFile(file, 'utf8'), /sourceContext/);
+});
+
+test('export --from and --include independently override configured selection', async (t) => {
+  const f = await fixture(t);
+  await f.configure("export:{from:'auto',include:'translated'}");
+  assert.equal(f.run('extract').status, 0);
+  await writeFile(path.join(f.root, 'data/translations/fr/manual.jsonl'), '["Hello","Bonjour"]\n');
+  const file = path.join(f.root, 'data/exports/json/fr/messages.json');
+  for (
+    const [args, expected] of [[[], []], [['--from', 'manual'], ['Bonjour']], [['--include', 'missing'], ['']], [[
+      '--from',
+      'merged',
+      '--include',
+      'missing',
+    ], []]]
+  ) {
+    const result = f.run('export', 'json', ...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).map((i) => i.translation), expected);
+  }
+  failed(f.run('export', 'csv', '--from', 'all'), /--from/);
+  failed(f.run('export', 'csv', '--include', 'invalid'), /--include/);
 });

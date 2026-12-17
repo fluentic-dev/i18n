@@ -17,7 +17,39 @@ export type TranslationRequest = TranslationRequestBase & {
   context?: string;
 };
 export type TranslationRequestBase = { sourceLanguageId: string; targetLanguageId: string; items: TranslationItem[]; };
+export type SourceContextOptions = {
+  mode?: 'minimal' | 'balanced' | 'detailed';
+  file?: boolean;
+  scope?: boolean;
+  variables?: boolean;
+  elements?: boolean;
+  siblings?: boolean;
+  notes?: boolean;
+  arguments?: boolean;
+  comments?: boolean;
+  /** Optional original code for custom translators. Never included in generated text. */
+  source?: false | 'outline' | 'snippet' | 'file';
+  /** Maximum Unicode code points per composed text. */
+  maxLength?: number;
+};
+export type SourceLocation = import('@fluentic/i18n-compiler').MessageUsage['location'];
+export type SourceOccurrence = {
+  text: string;
+  file?: string;
+  location: SourceLocation;
+  scopes: string[];
+  elements: string[];
+  attribute?: string;
+  variables: string[];
+  siblings: string[];
+  notes: string[];
+  arguments: string[];
+  comments: string[];
+  readonly source?: string;
+};
+export type SourceContext = { text: string; occurrences: SourceOccurrence[]; };
 export type TranslationItem = MessageRecord & {
+  sourceContext?: SourceContext;
   /** The complete source message when this item is a literal chunk from an ICU message. */
   originalSource?: string;
   originalId?: string;
@@ -50,8 +82,9 @@ export type TranslationOptions = {
 export type TranslatorOptions = TranslationOptions & {
   translate: TranslateFn;
   support?: TranslatorSupportFn;
+  sourceContext?: boolean | SourceContextOptions;
   /** Group messages by provider context before batching. Receives the original ICU message. */
-  context?: string | ((item: Readonly<MessageRecord>) => string | undefined);
+  context?: string | ((item: Readonly<TranslationItem>) => string | undefined);
   /** Accept XML with protected ICU placeholders and rich-text tags instead of literal chunks. */
   xml?: boolean | TranslatorXmlOptions;
 };
@@ -62,12 +95,20 @@ export type DefinedTranslator = Readonly<
   }
 >;
 export type Translator = TranslateFn | DefinedTranslator;
-export type ConverterOptions = Pick<TranslationOptions, 'plural'>;
-export type ExportRecord = TranslationRecord & { template?: string; };
-export type ConverterInput = {
+export type ExportSourceContextOptions = SourceContextOptions & { format?: 'text' | 'structured'; };
+export type ExportSelection = {
+  from: 'auto' | 'manual' | 'merged';
+  include: 'all' | 'missing' | 'translated';
+};
+export type ConverterOptions = Pick<TranslationOptions, 'plural'> & Partial<ExportSelection> & {
+  sourceContext?: boolean | ExportSourceContextOptions;
+};
+export type ExportRecord = TranslationRecord & { template?: string; sourceContext?: SourceContext; };
+export type ConverterInput = Partial<ExportSelection> & {
   sourceLanguageId?: string;
   languageId: string;
   items: ExportRecord[];
+  sourceContextFormat?: 'text' | 'structured';
   filePath?: string;
 };
 export type ConverterOutput = { files: Array<{ path: string; content: string | Uint8Array; }>; };
@@ -96,6 +137,7 @@ export type ProviderTranslatorOptions = {
 export type DeepLTranslatorOptions = ProviderTranslatorOptions & {
   /** Accept beta languages included in this CLI version's DeepL snapshot. */
   enableBetaLanguages?: boolean;
+  sourceContext?: boolean | SourceContextOptions;
   /** Fix displaced braces and inner whitespace around verified XML placeholder identifiers. Defaults to true. */
   fixPlaceholders?: boolean;
 };

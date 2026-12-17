@@ -373,3 +373,60 @@ test('CLI export flags override project plural settings only when specified', as
     assert.equal(record.template, expected ? adapted : undefined);
   }
 });
+
+test('all nine export selections use metadata identities and the requested layer per locale', async (t) => {
+  const f = await fixture(t);
+  const config = {
+    ...f.config,
+    export: { from: 'manual', include: 'translated' },
+    converter: createJsonConverter({ from: 'auto' }),
+  };
+  await writeFile(f.manual('fr'), '["button","Open","Reviewed"]\n["door","Open","Porte"]\n');
+  await writeFile(f.auto('fr'), '["button","Open","Draft"]\n["door","Open",""]\n');
+  const read = async (options = {}, locale = 'fr') => {
+    await exportTranslations(config, 'json', undefined, { directory: f.directory, ...options });
+    return JSON.parse(await readFile(f.file('json', locale), 'utf8'));
+  };
+  assert.deepEqual((await read()).map((item) => item.translation), ['Draft']);
+  assert.deepEqual(await read({}, 'ja'), []);
+  for (
+    const [from, values] of Object.entries({
+      auto: ['', 'Draft', ''],
+      manual: ['', 'Reviewed', 'Porte'],
+      merged: ['', 'Reviewed', 'Porte'],
+    })
+  ) {
+    for (const include of ['missing', 'translated', 'all']) {
+      const rows = await read({ from, include });
+      const expected = values.map((translation, i) => ({ translation, context: [null, 'button', 'door'][i] }))
+        .filter((item) => include === 'all' || Boolean(item.translation) === (include === 'translated'));
+      assert.deepEqual(rows.map(({ translation, context }) => ({ translation, context })), expected);
+    }
+  }
+  await writeFile(f.manual('fr'), '["door","Open","Porte"]\n');
+  assert.deepEqual((await read({ from: 'merged' })).map((i) => [i.origin, i.translation]), [['auto', 'Draft'], [
+    'manual',
+    'Porte',
+  ]]);
+  assert.deepEqual((await read({ from: 'manual', include: 'missing' })).map((i) => i.context), [null, 'button']);
+  await assert.rejects(read({ from: 'all' }), /export.from/);
+  assert.throws(() => validateConfig({ ...f.config, export: { include: 'empty' } }), /export.include/);
+  assert.throws(() => createCsvConverter({ from: 'source' }), /from/);
+});
+
+test('custom converters receive the resolved selection and filtered records', async (t) => {
+  const f = await fixture(t);
+  const seen = [];
+  const converter = defineConverter({
+    name: 'review',
+    include: 'translated',
+    export: ({ from, include, items }) => {
+      seen.push([from, include, items.length]);
+      return { files: [] };
+    },
+  });
+  await exportTranslations({ ...f.config, export: { from: 'auto', include: 'all' }, converter }, 'review', undefined, {
+    from: 'manual',
+  });
+  assert.deepEqual(seen, [['manual', 'translated', 3], ['manual', 'translated', 3]]);
+});

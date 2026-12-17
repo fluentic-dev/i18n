@@ -24,12 +24,13 @@ export function validateTranslators(configured: Translator | Translator[] | unde
 }
 
 export function validateTranslationOptions(
-  options: TranslationOptions & Pick<TranslatorOptions, 'context'>,
+  options: TranslationOptions & Pick<TranslatorOptions, 'context' | 'sourceContext'>,
   field: string,
 ) {
   if (options.context !== undefined && typeof options.context !== 'string' && typeof options.context !== 'function') {
     throw new Error(field + '.context must be a string or function');
   }
+  validateSourceContext(options.sourceContext, field);
   const { batch, concurrency, plural } = options;
   if (batch !== undefined && batch !== false && (!Number.isSafeInteger(batch) || batch < 1)) {
     throw new Error(field + '.batch must be a positive integer or false');
@@ -48,5 +49,24 @@ export function validateTranslationOptions(
     if (value !== undefined && typeof value !== 'boolean') {
       throw new Error(field + '.plural.' + key + ' must be a boolean');
     }
+  }
+}
+
+export function validateSourceContext(value: TranslatorOptions['sourceContext'], field: string) {
+  if (value === undefined || typeof value === 'boolean') return;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(field + '.sourceContext must be a boolean or options object');
+  }
+  for (const [key, option] of Object.entries(value)) {
+    if (option === undefined) continue;
+    const valid = key === 'mode'
+      ? typeof option === 'string' && ['minimal', 'balanced', 'detailed'].includes(option)
+      : key === 'source'
+      ? option === false || typeof option === 'string' && ['outline', 'snippet', 'file'].includes(option)
+      : key === 'maxLength'
+      ? typeof option === 'number' && Number.isSafeInteger(option) && option > 0
+      : ['file', 'scope', 'variables', 'elements', 'siblings', 'notes', 'arguments', 'comments'].includes(key) &&
+        typeof option === 'boolean';
+    if (!valid) throw new Error('Invalid ' + field + '.sourceContext.' + key);
   }
 }

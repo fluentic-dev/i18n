@@ -1,4 +1,5 @@
 import { DiagnosticError } from './errors';
+import { type ProviderDefaults, providerDefaults } from './provider';
 import {
   deeplBetaSourceLanguages,
   deeplBetaTargetLanguages,
@@ -7,7 +8,7 @@ import {
   googleLanguages,
 } from './provider-languages';
 import { defineTranslator } from './translator';
-import { createContextualIcuToXmlConverter, xmlDefaults } from './translator-xml';
+import { createContextualIcuToXmlConverter } from './translator-xml';
 import type {
   DeepLTranslatorOptions,
   DefinedTranslator,
@@ -15,7 +16,9 @@ import type {
   ProviderTranslatorOptionsFactory,
   TranslationRequest,
   Translator,
+  TranslatorOptions,
 } from './types';
+import { validateSourceContext } from './validate-translators';
 
 type ProviderOptions<T extends ProviderTranslatorOptions = ProviderTranslatorOptions> =
   | T
@@ -59,16 +62,12 @@ export function createGoogleTranslator(options?: ProviderOptions): Translator {
 }
 
 export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorOptions>): DefinedTranslator {
-  return defineTranslator({
+  const provider = {
     batch: 50,
+    sourceContext: typeof options === 'function' ? undefined : options?.sourceContext,
+    [providerDefaults]: (env: TranslationRequest['env']) => resolveOptions(options, env),
     xml: {
-      ...(typeof options === 'function'
-        ? {
-          [xmlDefaults]: (env: TranslationRequest['env']) => ({
-            fixPlaceholders: resolveOptions(options, env).fixPlaceholders ?? true,
-          }),
-        }
-        : { fixPlaceholders: options?.fixPlaceholders ?? true }),
+      ...(typeof options !== 'function' && { fixPlaceholders: options?.fixPlaceholders ?? true }),
       icu: createContextualIcuToXmlConverter({
         mappings: { option: { tag: 'option' } },
         // DeepL can drop the entire inline element around {0} in Croatian.
@@ -114,7 +113,8 @@ export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorO
         translation: translations[index].text ?? '',
       }));
     },
-  });
+  } satisfies TranslatorOptions & ProviderDefaults;
+  return defineTranslator(provider);
 }
 
 function supportsLanguages(
@@ -156,6 +156,7 @@ function resolveOptions(
   ) {
     throw new Error('Invalid translator option "extraSupportedLanguages". Use an array of non-empty language IDs.');
   }
+  validateSourceContext(value.sourceContext, 'provider');
   if (value.fixPlaceholders !== undefined && typeof value.fixPlaceholders !== 'boolean') {
     throw new Error('Invalid translator option "fixPlaceholders". Use a boolean.');
   }

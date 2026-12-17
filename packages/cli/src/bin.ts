@@ -21,6 +21,7 @@ import {
   update,
 } from './run';
 import { withTranslationProgress } from './translation-progress';
+import type { ExportSelection } from './types';
 
 const program = new Command();
 program.name('fluentic-i18n').description('Fluentic i18n extraction and catalog tooling.').option(
@@ -149,13 +150,29 @@ program.command('lint').alias('hint')
 for (const [name, action] of [['export', exportTranslations], ['import', importTranslations]] as const) {
   const exchange = program.command(`${name} <converter>`)
     .description(
-      `${name === 'export' ? 'Export' : 'Import'} translations: json, csv, xliff, handoff, or a configured converter`,
+      `${
+        name === 'export' ? 'Export' : 'Import'
+      } translations: json, csv, xliff, handoff, po, or a configured converter`,
     )
     .option(
       name === 'export' ? '--output <folder>' : '--input <folder>',
       'Exchange folder (default: <output>/<dirs.exports>/<converter>)',
     );
   if (name === 'export') {
+    exchange.addOption(
+      new Option('--from <layer>', 'Translation layer (default: merged)').choices(['merged', 'auto', 'manual']),
+    );
+    exchange.addOption(
+      new Option('--include <selection>', 'Messages in the selected layer (default: all, handoff: missing)').choices([
+        'all',
+        'missing',
+        'translated',
+      ]),
+    );
+    exchange.option('--source-context', 'Include source context hints').option(
+      '--no-source-context',
+      'Omit source context hints',
+    );
     exchange.option('--plural', 'Adapt plural templates for each target locale').option(
       '--no-plural',
       'Omit plural templates',
@@ -168,11 +185,20 @@ for (const [name, action] of [['export', exportTranslations], ['import', importT
   exchange.action(
     async (
       converter: string,
-      options: { output?: string; input?: string; plural?: boolean; to?: 'auto' | 'manual'; },
+      options: Partial<ExportSelection> & {
+        output?: string;
+        input?: string;
+        sourceContext?: boolean;
+        plural?: boolean;
+        to?: 'auto' | 'manual';
+      },
     ) => {
       await action(await loadConfig(), converter, reporter(), {
         directory: options.output ?? options.input,
+        ...(options.from && { from: options.from }),
+        ...(options.include && { include: options.include }),
         ...(options.to && { to: options.to }),
+        ...(options.sourceContext === undefined ? {} : { sourceContext: options.sourceContext }),
         ...(options.plural === undefined ? {} : { plural: options.plural }),
       });
     },

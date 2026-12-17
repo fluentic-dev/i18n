@@ -331,3 +331,53 @@ test('handoff honors the configured import layer and an explicit override', asyn
     assert.equal(await readFile(f[target === 'auto' ? 'manual' : 'auto']('fr'), 'utf8'), f.before[0]);
   }
 });
+
+test('handoff review keeps input source-based, carries per-language drafts and imports only selected keys', async (t) => {
+  const f = await fixture(t);
+  for (const locale of ['fr', 'ja']) {
+    await writeFile(f.auto(locale), JSON.stringify(['menu', 'Open', 'draft-' + locale]) + '\n');
+    await writeFile(f.manual(locale), '["door","Open","Keep"]\n');
+  }
+  const selection = { from: 'auto', include: 'translated' };
+  await exportTranslations(f.config, 'handoff', undefined, { ...f.options, ...selection });
+  const manifest = JSON.parse(await readFile(path.join(f.directory, 'manifest.json'), 'utf8'));
+  assert.deepEqual(manifest.selection, selection);
+  const context = JSON.parse(await readFile(path.join(f.directory, 'context.json'), 'utf8'));
+  for (const locale of ['fr', 'ja']) {
+    const input = JSON.parse(await readFile(f.input(locale), 'utf8'));
+    assert.deepEqual(Object.values(input), ['Open']);
+    const key = Object.keys(input)[0];
+    assert.deepEqual(context[key].translations, { fr: 'draft-fr', ja: 'draft-ja' });
+    await writeFile(f.output(locale), JSON.stringify({ [key]: 'review-' + locale }));
+  }
+  await importHandoff(f.config, { ...f.options, to: 'manual' });
+  for (const locale of ['fr', 'ja']) {
+    assert.deepEqual((await readFile(f.manual(locale), 'utf8')).trim().split('\n').map(JSON.parse), [[
+      'door',
+      'Open',
+      'Keep',
+    ], ['menu', 'Open', 'review-' + locale]]);
+    assert.match(await readFile(f.auto(locale), 'utf8'), /draft-/);
+  }
+});
+
+test('handoff missing respects the selected layer and rejects changed selection or stale snapshots', async (t) => {
+  const f = await fixture(t);
+  await writeFile(f.auto('fr'), '["menu","Open","Draft"]\n');
+  await writeFile(f.manual('fr'), '["door","Open","Reviewed"]\n');
+  await exportHandoff(f.config, { ...f.options, from: 'manual' });
+  const input = JSON.parse(await readFile(f.input('fr'), 'utf8'));
+  assert.equal(Object.values(input).filter((s) => s === 'Open').length, 1);
+  const file = path.join(f.directory, 'manifest.json');
+  const manifest = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(manifest.selection.include, 'missing');
+  assert.ok(Object.values(manifest.entries).includes(JSON.stringify(['menu', 'Open'])));
+  await writeFile(f.output('fr'), JSON.stringify(input));
+  await writeFile(file, JSON.stringify({ ...manifest, selection: { from: 'merged', include: 'all' } }));
+  await assert.rejects(importHandoff(f.config, f.options), /selection/);
+  await writeFile(file, JSON.stringify(manifest));
+  await writeFile(f.auto('fr'), '["menu","Open","New"]\n');
+  await assert.rejects(importHandoff(f.config, f.options), /stale/);
+  await exportHandoff(f.config, { ...f.options, include: 'all' });
+  assert.equal(Object.keys(JSON.parse(await readFile(f.input('fr'), 'utf8'))).length, 5);
+});
