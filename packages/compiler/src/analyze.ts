@@ -12,7 +12,7 @@ export const importMap: Record<string, string> = {
   '@fluentic/i18n': '@fluentic/i18n/compiled',
   '@fluentic/i18n/core': '@fluentic/i18n/compiled',
 };
-export type Scope = { context: string | null; notes: string[]; meta?: unknown; };
+export type Scope = { exclusive?: true; context: string | null; notes: string[]; meta?: unknown; };
 export type ExtractedMessage = Scope & { id: string; source: string; };
 
 export function parseSource(code: string, filename: string) {
@@ -163,7 +163,19 @@ export function analyzer(imports = Object.keys(importMap)) {
     if (!parent) return null;
     const method = member ?? 'context';
 
-    if (path.node.arguments.length !== 1) throw new Error('[i18n] scope methods require one static argument');
+    let exclusive = parent.exclusive;
+    if (method === 'note' && path.node.arguments.length === 2) {
+      const options = path.node.arguments[1];
+      const prop = b.isObjectExpression(options) && options.properties.length === 1 ? options.properties[0] : undefined;
+      if (
+        !b.isObjectProperty(prop) || prop.computed ||
+        !(b.isIdentifier(prop.key, { name: 'exclusive' }) || b.isStringLiteral(prop.key, { value: 'exclusive' })) ||
+        !b.isBooleanLiteral(prop.value, { value: true })
+      ) {
+        throw new Error('[i18n] note options must be a literal { exclusive: true }');
+      }
+      exclusive = true;
+    } else if (path.node.arguments.length !== 1) throw new Error('[i18n] scope methods require one static argument');
 
     const argument = path.get('arguments.0') as NodePath;
     scopeCalls.add(path);
@@ -180,7 +192,7 @@ export function analyzer(imports = Object.keys(importMap)) {
     if (value === null) throw new Error('[i18n] ' + method + ' must be a static string');
 
     return method === 'note'
-      ? { ...parent, notes: [...parent.notes, value] }
+      ? { ...parent, ...(exclusive && { exclusive }), notes: [...parent.notes, value] }
       : { ...parent, context: parent.context ? `${parent.context}.${value}` : value };
   };
 
@@ -290,9 +302,24 @@ export function collectMessages(
   imports?: string[],
   onWarning?: (warning: ExtractionWarning) => void,
 ): ExtractedMessage[] {
+  const messages = new Map<string, ExtractedMessage>();
+  visitMessages(code, filename, imports, (item) => {
+    const previous = messages.get(item.id);
+    if (previous) item.notes = [...new Set([...previous.notes, ...item.notes])];
+    messages.set(item.id, item);
+  }, onWarning);
+  return [...messages.values()];
+}
+
+export function visitMessages(
+  code: string,
+  filename: string,
+  imports: string[] | undefined,
+  visit: (message: ExtractedMessage, call: NodePath<b.CallExpression>, branch: NodePath) => void,
+  onWarning?: (warning: ExtractionWarning) => void,
+) {
   const ast = parseSource(code, filename);
   const { resolve } = analyzer(imports);
-  const messages: ExtractedMessage[] = [];
   traverse(ast, {
     CallExpression(path) {
       const callee = path.get('callee');
@@ -312,10 +339,8 @@ export function collectMessages(
           if (warning) onWarning(warning);
         }
         if (source === null) continue;
-        messages.push({ ...scope, id: scope.context ? `${scope.context}\0${source}` : source, source });
+        visit({ ...scope, id: scope.context ? `${scope.context}\0${source}` : source, source }, path, branch);
       }
     },
   });
-
-  return [...new Map(messages.map((message) => [message.id, message])).values()];
 }

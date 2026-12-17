@@ -352,3 +352,4 @@ export function transform(code: string, options: CompilerOptions = {}) {
 
   return { code: output.code, map: output.map, messages: result.messages };
 }
+export * from './usage';
