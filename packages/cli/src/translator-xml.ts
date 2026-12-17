@@ -7,7 +7,18 @@ import type {
   XmlConverterOptions,
   XmlElementOptions,
 } from './translator-xml-types';
-import type { TranslatorOptions } from './types';
+import type { TranslationRequest, TranslatorOptions, TranslatorXmlOptions } from './types';
+
+// A provider factory needs the project environment before message preparation.
+export const xmlDefaults = Symbol.for('@fluentic/i18n-cli/xmlDefaults');
+type ProviderXml = TranslatorXmlOptions & {
+  [xmlDefaults]?: (env: TranslationRequest['env']) => TranslatorXmlOptions;
+};
+
+export function resolveTranslatorXml(xml: boolean | ProviderXml, env: TranslationRequest['env']) {
+  if (typeof xml === 'boolean' || !xml[xmlDefaults]) return xml;
+  return { ...xml[xmlDefaults](env), ...xml };
+}
 
 export function elementWriter(options: XmlElementOptions, fallback: string) {
   const tag = options.tag ?? fallback;
@@ -97,6 +108,9 @@ export function validateXml(options: Pick<TranslatorOptions, 'xml'>, field: stri
   }
   if (xml.enabled !== undefined && typeof xml.enabled !== 'boolean') {
     throw new Error(`${field}.xml.enabled must be a boolean`);
+  }
+  if (xml.fixPlaceholders !== undefined && typeof xml.fixPlaceholders !== 'boolean') {
+    throw new Error(`${field}.xml.fixPlaceholders must be a boolean`);
   }
   for (const key of ['tag', 'icu'] as const) {
     const value = xml[key];

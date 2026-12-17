@@ -1,0 +1,52 @@
+{
+  "fingerprintVersion": 1,
+  "version": "0.1.0-beta.17",
+  "tag": "beta",
+  "packages": [
+    {
+      "name": "@fluentic/i18n",
+      "action": "skip",
+      "version": "0.1.0-beta.12",
+      "workspaceVersion": "0.1.0-beta.17",
+      "checksum": "6afccc6b5bc583c1c1c76b218a120ead8b9ed4872bc0fc6ca195443d203057f8"
+    },
+    {
+      "name": "@fluentic/i18n-compiler",
+      "action": "skip",
+      "version": "0.1.0-beta.14",
+      "workspaceVersion": "0.1.0-beta.17",
+      "checksum": "15d78a0b963903988f6db0f6aa35f317f9599dc04de089c24506b878a2e1ddcc"
+    },
+    {
+      "name": "@fluentic/i18n-cli",
+      "action": "publish",
+      "version": "0.1.0-beta.17",
+      "previousVersion": "0.1.0-beta.16",
+      "checksum": "defcf311d6f1a61f727c92b03a6938acf8322a3331655acb2cd13988c1bbf719",
+      "tarball": "fluentic-i18n-cli-0.1.0-beta.17.tgz",
+      "sha256": "4cc5ccac178373831bc111aabccdcc0b83f60b0824e2ce663cf77e52b49db04c",
+      "integrity": "sha512-ZouVL7E/T7e0cqzOkC46RbBd8pu1v44/peN27z8gOiHrEPhXVHCtzDou5aIgyXYI4kC3fB/frg4yeGjdyaIxEQ=="
+    },
+    {
+      "name": "@fluentic/i18n-nextjs",
+      "action": "skip",
+      "version": "0.1.0-beta.8",
+      "workspaceVersion": "0.1.0-beta.17",
+      "checksum": "5aa95e8f71d5c952fc2694195154a7cb6926c45393adc7aa2536462b12d43b68"
+    },
+    {
+      "name": "@fluentic/i18n-rn",
+      "action": "skip",
+      "version": "0.1.0-beta.8",
+      "workspaceVersion": "0.1.0-beta.17",
+      "checksum": "52c0d14f33ec19d2eaaefc675ec5fea605ae535fa0d385d8d99e78c5dc05eeed"
+    },
+    {
+      "name": "@fluentic/i18n-web",
+      "action": "skip",
+      "version": "0.1.0-beta.8",
+      "workspaceVersion": "0.1.0-beta.17",
+      "checksum": "c3eaf1a71d7fdd64637f449be1003f65e1536cef55c69e1eb6c31c74812a7139"
+    }
+  ]
+}

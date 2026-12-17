@@ -377,6 +377,78 @@ test('DeepL preserves the leading argument in a Croatian sentence', async (t) =>
   assert.deepEqual(await f.rows(), [[source, '{reason} Tablica može prikazati sve odabrane metrike.']]);
 });
 
+test('DeepL can move the opening brace of an Indonesian example outside its tag', async (t) => {
+  const source = 'All of {period}: {amount}';
+  const f = await fixture(t, [source], 'id');
+  let text = '<m>Seluruh {<icu id="0">arg9}</icu>: <icu id="1">{1}</icu></m>';
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ translations: [{ text }] }));
+  await assert.rejects(f.run(createDeepLTranslator({ apiKey: 'test' })), /protected placeholder/);
+  text = '<m>Seluruh {<icu id="0">arg0}</icu>: <icu id="1">{1}</icu></m>';
+  const disabled = { apiKey: 'test', fixPlaceholders: false };
+  for (const options of [disabled, () => disabled]) {
+    await assert.rejects(f.run(createDeepLTranslator(options)), /protected placeholder/);
+  }
+  await f.run(createDeepLTranslator({ apiKey: 'test' }));
+  assert.deepEqual(await f.rows(), [[source, 'Seluruh {period}: {amount}']]);
+});
+
+test('XML placeholder fixes require opt-in and preserve translated spacing', () => {
+  const icu = createContextualIcuToXmlConverter();
+  const strict = prepareXmlMessage('Hi {name}!', { icu });
+  const fixed = prepareXmlMessage('Hi {name}!', { icu, fixPlaceholders: true });
+  for (
+    const fragment of [
+      '{<icu id="0">name0}</icu>',
+      '<icu id="0">{name0</icu>}',
+      '{<icu id="0">name0</icu>}',
+      '{ <icu id="0"> name0 </icu> }',
+      '<icu id="0">{ name0 }</icu>',
+      '<icu id="0">{name0 }</icu>',
+      '<icu id="0">{ name0}</icu>',
+    ]
+  ) {
+    const xml = '<m>Hallo  ' + fragment + ' !</m>';
+    assert.throws(() => strict.restore(xml), /protected placeholder/);
+    assert.equal(fixed.restore(xml), 'Hallo  {name} !');
+  }
+  assert.equal(fixed.restore('<m>Hallo<icu id="0"> an { name0 } </icu>!</m>'), 'Hallo an {name} !');
+  for (
+    const fragment of [
+      '<icu id="0">name0</icu>',
+      '{<icu id="0">name 0</icu>}',
+      '{<icu id="0">name1</icu>}',
+      '<icu id="0">{ name0 }{ name0 }</icu>',
+      '{<icu id="1">name0</icu>}',
+      '{<icu id="0"/>}',
+      '{<icu id="0">name0</icu>',
+    ]
+  ) assert.throws(() => fixed.restore('<m>Hallo ' + fragment + '!</m>'), /protected placeholder/);
+});
+
+test('XML fixes leave literal braces and custom decoders alone', () => {
+  const icu = createContextualIcuToXmlConverter();
+  const xml = '<m>Hallo {<icu id="0">name0}</icu></m>';
+  const literal = prepareXmlMessage("Hi '{'{name}", { icu, fixPlaceholders: true });
+  assert.throws(() => literal.restore(xml), /protected placeholder/);
+  const custom = prepareXmlMessage('Hi {name}', {
+    icu: { ...icu, decode: ({ text }) => text },
+    fixPlaceholders: true,
+  });
+  assert.throws(() => custom.restore(xml), /protected placeholder/);
+  assert.throws(() => defineTranslator({ xml: { fixPlaceholders: 1 }, translate: () => [] }), /fixPlaceholders/);
+  assert.throws(() => createDeepLTranslator({ fixPlaceholders: 'false' }), /fixPlaceholders/);
+});
+
+test('custom translators opt into fixes through xml', async (t) => {
+  const f = await fixture(t, ['Hi {name}']);
+  const icu = createContextualIcuToXmlConverter();
+  const translate = ({ items }) =>
+    items.map(({ id }) => ({ id, translation: '<m>Hallo <icu id="0">{ name0 }</icu></m>' }));
+  await assert.rejects(f.run(defineTranslator({ xml: { icu }, translate })), /protected placeholder/);
+  await f.run(defineTranslator({ xml: { icu, fixPlaceholders: true }, translate }));
+  assert.deepEqual(await f.rows(), [['Hi {name}', 'Hallo {name}']]);
+});
+
 test('DeepL rejects replaced, duplicated or missing examples', async (t) => {
   const f = await fixture(t, [nights]);
   let replacement;

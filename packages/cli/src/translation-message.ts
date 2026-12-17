@@ -245,6 +245,36 @@ type Binding = {
   decode?: XmlCodec['decode'];
 };
 
+function fixPlaceholderExamples(node: Element, parts: Part[], bindings: Map<string, Binding>) {
+  // A literal brace in this scope could belong to the translation itself.
+  const literalBraces = parts.some((part) => 'text' in part && /[{}]/.test(part.text));
+  for (const child of Array.from(node.childNodes)) {
+    if (child.nodeType !== 1 || child.childNodes.length !== 1 || child.firstChild?.nodeType !== 3) continue;
+    const binding = bindings.get(identity(child as Element));
+    const example = binding?.example;
+    const text = child.textContent ?? '';
+    if (binding?.decode || !example || text.includes(example) || !/^\{[^{}\s]+\}$/.test(example)) continue;
+
+    // DeepL can return {<icu id="0">arg0}</icu>. Only borrow a delimiter
+    // from adjacent text, and commit both edits after verifying the full ID.
+    const before = child.previousSibling;
+    const after = child.nextSibling;
+    const left = !text.includes('{');
+    const right = !text.includes('}');
+    if (literalBraces && (left || right)) continue;
+    const prefix = before?.nodeType === 3 ? before.nodeValue ?? '' : '';
+    const suffix = after?.nodeType === 3 ? after.nodeValue ?? '' : '';
+    if (left && !/\{\s*$/.test(prefix)) continue;
+    if (right && !/^\s*\}/.test(suffix)) continue;
+    const candidate = (left ? '{' : '') + text + (right ? '}' : '');
+    const match = /^([^{}]*)\{([^{}]*)\}([^{}]*)$/.exec(candidate);
+    if (!match || match[2].trim() !== example.slice(1, -1)) continue;
+    if (left && before) before.textContent = prefix.slice(0, prefix.lastIndexOf('{'));
+    if (right && after) after.textContent = suffix.slice(suffix.indexOf('}') + 1);
+    child.textContent = match[1] + example + match[3];
+  }
+}
+
 function xmlMessage(parts: Part[], options: TranslatorXmlOptions, document = false) {
   const tag = codec(options.tag ?? createXmlToXmlConverter());
   const icu = codec(options.icu ?? createIcuToXmlConverter());
@@ -317,6 +347,7 @@ function xmlMessage(parts: Part[], options: TranslatorXmlOptions, document = fal
   }
 
   function decode(node: Element, parts: Part[], choice = false, plural = false): string {
+    if (options.fixPlaceholders && !choice) fixPlaceholderExamples(node, parts, bindings);
     const slots = parts.filter((p): p is Slot => 'data' in p);
     const pending = new Set(slots);
     const literal = (value: string) => document ? escapeXml(value) : raw ? value : escapeIcu(value, plural);
@@ -378,7 +409,7 @@ function xmlMessage(parts: Part[], options: TranslatorXmlOptions, document = fal
 /** Protect one ICU message. Keep this result together with its provider response. */
 export function prepareXmlMessage(
   source: string,
-  options: Pick<TranslatorXmlOptions, 'tag' | 'icu'> & Pick<TranslationOptions, 'plural'> & {
+  options: Pick<TranslatorXmlOptions, 'tag' | 'icu' | 'fixPlaceholders'> & Pick<TranslationOptions, 'plural'> & {
     targetLanguageId?: string;
     sourceLanguageId?: string;
   } = {},

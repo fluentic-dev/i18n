@@ -244,6 +244,29 @@ The provider can move inline placeholders within their parent. Preserve the wrap
 
 DeepL receives numbered examples inside argument elements and sample counts for plural substitutions. These help it choose word order, spacing and singular or plural wording. The contextual converter removes the examples and restores the original arguments and `#` substitutions. When a sentence starts with a plural followed by a shared phrase such as `not changed:`, the contextual converter can include the phrase in each branch so DeepL translates it with the correct subject. The translated ICU may therefore place some words inside the branches. Check the wording as well as running `lint`, especially for languages that need more plural forms than the source provides.
 
+### Fix malformed placeholder examples
+
+DeepL enables `fixPlaceholders` by default. To disable it, use `createDeepLTranslator({ fixPlaceholders: false })` or return the same option from the DeepL options factory.
+
+Custom translators and `prepareXmlMessage` default to `false`. Enable the option alongside the contextual ICU converter when your provider sometimes moves braces across XML tags or adds spaces inside them.
+
+```ts
+import { defineTranslator } from '@fluentic/i18n-cli';
+import { createContextualIcuToXmlConverter, prepareXmlMessage } from '@fluentic/i18n-cli/utils';
+
+const xml = { icu: createContextualIcuToXmlConverter(), fixPlaceholders: true };
+const translator = defineTranslator({ xml, translate });
+
+const message = prepareXmlMessage('Hi {name}!', xml);
+message.restore('<m>Hallo {<icu id="0"> name0 </icu>}!</m>'); // Hallo {name}!
+```
+
+During restoration the CLI can rejoin either or both braces from adjacent text and trim whitespace just inside them. It preserves surrounding words and spacing. The identifier must match the expected example exactly. For example, `{ name0 }` is recoverable, while `{name 0}`, `{name1}` and bare `name0` still fail validation. Missing or duplicated elements also fail.
+
+The CLI leaves elements with a custom `decode` function to that decoder. If the source contains literal braces in the same XML scope, the CLI leaves adjacent braces in place to avoid consuming translated punctuation. The option has no effect on literal chunks or raw ICU.
+
+### Target-language plural forms
+
 Protected XML and literal mode use `Intl.PluralRules` to select cardinal and ordinal categories for the target locale. The CLI removes unsupported categories. For each target category it prefers a number that fits the same category in both languages, then uses the source branch selected by that number or falls back to `other`. It preserves exact selectors and offsets. For example, Croatian needs separate wording for 1, 3 and 5 expenses. The contextual converter gives DeepL these temporary counts for `one`, `few` and `other`, then restores `#`. Basic XML and literal mode create the same branches without sample counts, so review their wording. If omitting a branch would lose a required argument, the CLI rejects the result. In raw ICU modes the provider is responsible for producing valid target categories.
 
 ### Plural categories and shared wording

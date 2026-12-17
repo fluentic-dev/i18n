@@ -7,7 +7,7 @@ import {
   googleLanguages,
 } from './provider-languages';
 import { defineTranslator } from './translator';
-import { createContextualIcuToXmlConverter } from './translator-xml';
+import { createContextualIcuToXmlConverter, xmlDefaults } from './translator-xml';
 import type {
   DeepLTranslatorOptions,
   DefinedTranslator,
@@ -62,6 +62,13 @@ export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorO
   return defineTranslator({
     batch: 50,
     xml: {
+      ...(typeof options === 'function'
+        ? {
+          [xmlDefaults]: (env: TranslationRequest['env']) => ({
+            fixPlaceholders: resolveOptions(options, env).fixPlaceholders ?? true,
+          }),
+        }
+        : { fixPlaceholders: options?.fixPlaceholders ?? true }),
       icu: createContextualIcuToXmlConverter({
         mappings: { option: { tag: 'option' } },
         // DeepL can drop the entire inline element around {0} in Croatian.
@@ -148,6 +155,9 @@ function resolveOptions(
     (!Array.isArray(extra) || !Array.from(extra).every((code) => typeof code === 'string' && code.trim()))
   ) {
     throw new Error('Invalid translator option "extraSupportedLanguages". Use an array of non-empty language IDs.');
+  }
+  if (value.fixPlaceholders !== undefined && typeof value.fixPlaceholders !== 'boolean') {
+    throw new Error('Invalid translator option "fixPlaceholders". Use a boolean.');
   }
   if (value.enableBetaLanguages !== undefined && typeof value.enableBetaLanguages !== 'boolean') {
     throw new Error('Invalid translator option "enableBetaLanguages". Use a boolean.');

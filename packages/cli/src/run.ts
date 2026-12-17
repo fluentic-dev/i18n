@@ -14,6 +14,7 @@ import { hashText } from './hash';
 import { checkForbiddenMessages, type LintDiagnostic, reportDiagnostics } from './lint';
 import { getPaths, readMeta, readRecords, recordId, writeJson, writeMeta, writeRecords } from './store';
 import { adaptIcuPlurals, prepareMessage } from './translation-message';
+import { resolveTranslatorXml } from './translator-xml';
 import type {
   DefinedTranslator,
   ExchangeOptions,
@@ -449,13 +450,14 @@ async function translateLanguage(
 ) {
   const translated = new Map<string, TranslationRecord>();
   const groups = new Map<string | undefined, TranslationItem[]>();
-  const enabled = typeof translator.xml === 'boolean' ? translator.xml : translator.xml.enabled !== false;
+  const xml = resolveTranslatorXml(translator.xml, request.env);
+  const enabled = typeof xml === 'boolean' ? xml : xml.enabled !== false;
   const collectors = new Map<string, (value: string) => void>();
   for (const original of request.items) {
     const { chunks, restore } = prepareMessage(
       original.source,
       request.targetLanguageId,
-      translator.xml,
+      xml,
       translator.plural,
       request.sourceLanguageId,
     );

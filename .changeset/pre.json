@@ -24,6 +24,7 @@
     "cli-translation-progress",
     "compiler-package-filters",
     "deepl-leading-argument",
+    "deepl-split-brace",
     "descriptor-parameter-completions",
     "direct-conditional-messages",
     "environment-translator",

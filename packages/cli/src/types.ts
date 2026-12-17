@@ -29,6 +29,8 @@ export type TranslatorSupportFn = (request: TranslationRequest) => boolean | Pro
 export type TranslatorXmlOptions = {
   /** An options object enables XML by default. */
   enabled?: boolean;
+  /** Fix displaced braces and inner whitespace around verified XML placeholder identifiers. Defaults to false. */
+  fixPlaceholders?: boolean;
   tag?: TranslatorXmlConverter;
   icu?: TranslatorXmlConverter;
 };
@@ -94,6 +96,8 @@ export type ProviderTranslatorOptions = {
 export type DeepLTranslatorOptions = ProviderTranslatorOptions & {
   /** Accept beta languages included in this CLI version's DeepL snapshot. */
   enableBetaLanguages?: boolean;
+  /** Fix displaced braces and inner whitespace around verified XML placeholder identifiers. Defaults to true. */
+  fixPlaceholders?: boolean;
 };
 export type ProviderTranslatorOptionsFactory<T extends ProviderTranslatorOptions = ProviderTranslatorOptions> = (
   context: { env: (name: string) => string; },
