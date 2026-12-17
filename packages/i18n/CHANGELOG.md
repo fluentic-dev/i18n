@@ -1,5 +1,11 @@
 # @fluentic/i18n
 
+## 0.1.0-beta.18
+
+### Patch Changes
+
+- Accept `.note(text, { exclusive: true })` to keep all chained notes while suppressing inferred translation context for that occurrence. The message identity and rendered text stay the same.
+
 ## 0.1.0-beta.17
 
 No new core package. The published version remains `0.1.0-beta.12`.

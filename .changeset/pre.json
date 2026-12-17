@@ -44,6 +44,7 @@
     "provider-languages",
     "refresh-handoff-input",
     "smarter-dynamic-lookups",
+    "source-context",
     "string-descriptor-params",
     "t-api-type-safety",
     "translation-cache-storage-mode",

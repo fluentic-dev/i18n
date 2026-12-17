@@ -1,5 +1,12 @@
 # @fluentic/i18n-compiler
 
+## 0.1.0-beta.18
+
+### Patch Changes
+
+- Add `collectMessageUsages` for source locations, scopes, UI labels and related messages. Keep chained notes, honor exclusive notes and combine notes for repeated messages.
+- Update `@fluentic/i18n` to `0.1.0-beta.18`.
+
 ## 0.1.0-beta.17
 
 No new compiler package. The published version remains `0.1.0-beta.14`.
