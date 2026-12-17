@@ -139,6 +139,18 @@ See [read-only lint checks](./overview#read-only-lint-checks) for matching rules
 
 ## Build-time configuration
 
+Set `export.plural` to control plural templates independently of automatic translation. Export checks the CLI flags first, then the converter's `plural` option, then `export.plural`, then `translation.plural`. The default is `true`.
+
+Set `import.to` to `'auto'` (the default) or `'manual'` for all converters. For example, this project imports into the manual file unless the command includes `--to auto`.
+
+```ts
+export default defineConfig({
+  languages: { source: 'en', targets: ['fr'] },
+  export: { plural: true },
+  import: { to: 'manual' },
+});
+```
+
 Omit `translator` for a manual-only workflow. `update` still extracts and merges; it makes no provider requests. Export/import commands include `json`, `csv`, `xliff`, and `handoff`; no `converter` entry is required for these. Register a matching name in `converter` to override a built-in, or a new name to add another format. See [converters](./formats).
 
 Import the CLI only in tooling, configuration, or build scripts. Load the resulting merged catalogs with the runtime package. Provider credentials belong in the environment of the CLI process.

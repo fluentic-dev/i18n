@@ -196,8 +196,8 @@ test('converter callback failures and invalid results are actionable and preserv
   const f = await fixture(t);
   f.run('extract');
   f.run('export', 'json');
-  const manual = path.join(f.root, 'data/translations/fr/manual.jsonl');
-  const before = await readFile(manual, 'utf8');
+  const destination = path.join(f.root, 'data/translations/fr/auto.jsonl');
+  const before = await readFile(destination, 'utf8');
   for (
     const [method, implementation, expected] of [
       [
@@ -216,7 +216,7 @@ test('converter callback failures and invalid results are actionable and preserv
   ) {
     await f.configure(`converter: [{ name: 'json', ${method}: ${implementation} }]`);
     failed(f.run(method, 'json'), expected);
-    assert.equal(await readFile(manual, 'utf8'), before);
+    assert.equal(await readFile(destination, 'utf8'), before);
   }
   await f.configure("converter: [{ name: 'json' }]");
   for (const method of ['export', 'import']) {
@@ -494,4 +494,86 @@ test('translate and update resolve CLI concurrency against the selected translat
   for (const value of ['0', '-1', '1.5', 'many', '9007199254740992']) {
     failed(f.run('translate', '--concurrency=' + value), /positive integer, true, or false/);
   }
+});
+
+test('move consolidates both directions with manual precedence and validates every target first', async (t) => {
+  const { root, configure, run } = await fixture(t);
+  await configure("languages: { source: 'en', targets: ['fr', 'de'] }");
+  await writeFile(
+    path.join(root, 'src/other.ts'),
+    "import { t } from '@fluentic/i18n'; t.context('menu').text('Hello'); t.text('Bye');",
+  );
+  assert.equal(run('extract').status, 0);
+  const file = (lang, layer) => path.join(root, 'data/translations', lang, layer + '.jsonl');
+  const read = async (layer) => (await readFile(file('fr', layer), 'utf8')).trim().split('\n').map(JSON.parse);
+  const manual = [['Hello', 'Bonjour'], ['menu', 'Hello', 'Bienvenue']];
+  const auto = [['Hello', 'Salut'], ['Bye', 'Au revoir']];
+  const rows = (items) => items.map((item) => JSON.stringify(item)).join('\n');
+  await writeFile(file('fr', 'manual'), rows(manual));
+  await writeFile(file('fr', 'auto'), rows(auto));
+  await writeFile(file('de', 'auto'), rows([['Bye', 'Tschüss'], ['Bye', 'Ciao']]));
+  failed(run('move', '--to', 'auto'), /Duplicate messages/);
+  assert.deepEqual(await read('manual'), manual);
+  assert.deepEqual(await read('auto'), auto);
+  await writeFile(file('de', 'auto'), rows([['Bye', 'Tschüss']]));
+  const combined = [['Bye', 'Au revoir'], ...manual];
+  const blanks = [['Bye', ''], ['Hello', ''], ['menu', 'Hello', '']];
+  for (const to of ['auto', 'manual']) {
+    const result = run('move', '--to', to);
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /take precedence|cleared .* values/);
+    if (to === 'auto') {
+      assert.match(result.stdout, /manual.jsonl → auto.jsonl/);
+      assert.match(result.stdout, /Conflicts:\s+1 · replaced auto text with manual text/);
+    } else {
+      assert.match(result.stdout, /auto.jsonl → manual.jsonl/);
+      assert.doesNotMatch(result.stdout, /Conflicts/);
+    }
+    assert.deepEqual(await read(to), combined);
+    const from = to === 'auto' ? 'manual' : 'auto';
+    assert.deepEqual(await read(from), blanks);
+
+    // Even with an empty source, move restores the same order as extract in both files.
+    await writeFile(file('fr', to), rows([...combined].reverse()));
+    await writeFile(file('fr', from), rows([...blanks].reverse()));
+    const sorted = run('move', '--to', to, '--verbose');
+    assert.equal(sorted.status, 0);
+    assert.match(sorted.stdout, /No translations to move/);
+    assert.match(sorted.stdout, /fr:\s+sorted only/);
+    assert.deepEqual(await read(to), combined);
+    assert.deepEqual(await read(from), blanks);
+  }
+  assert.match(await readFile(file('de', 'manual'), 'utf8'), /Tschüss/);
+});
+
+test('import defaults to auto and CLI flags override the configured destination', async (t) => {
+  const f = await fixture(t);
+  assert.equal(f.run('extract').status, 0);
+  assert.equal(f.run('export', 'json').status, 0);
+  const file = path.join(f.root, 'data/exports/json/fr/messages.json');
+  const rows = JSON.parse(await readFile(file, 'utf8'));
+  const read = async (layer) =>
+    JSON.parse(await readFile(path.join(f.root, 'data/translations/fr', layer + '.jsonl'), 'utf8'))[1];
+  for (
+    const [config, flags, value, auto, manual] of [
+      ['', [], 'A', 'A', ''],
+      ["import: { to: 'manual' }", [], 'B', 'A', 'B'],
+      ["import: { to: 'manual' }", ['--to', 'auto'], 'C', 'C', 'B'],
+      ["import: { to: 'auto' }", ['--to', 'manual'], 'D', 'C', 'D'],
+    ]
+  ) {
+    await f.configure(config);
+    rows[0].translation = value;
+    await writeFile(file, JSON.stringify(rows));
+    const result = f.run('import', 'json', ...flags);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, new RegExp('Destination:\\s+' + (value === auto ? 'auto' : 'manual') + '.jsonl'));
+    assert.equal(await read('auto'), auto);
+    assert.equal(await read('manual'), manual);
+  }
+  failed(f.run('import', 'json', '--to', 'other'), /Allowed choices/);
+  await f.configure("import: { to: 'other' }");
+  failed(f.run('import', 'json'), /import.to/);
+  await f.configure("export: { plural: { expand: 'other' } }");
+  failed(f.run('export', 'json'), /export.plural.expand/);
 });

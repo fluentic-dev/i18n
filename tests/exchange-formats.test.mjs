@@ -41,6 +41,7 @@ async function fixture(t) {
     files: { includes: ['src/*.ts'] },
   });
   await extract(config);
+  const auto = (locale) => path.join(root, 'data/translations', locale, 'auto.jsonl');
   const manual = (locale) => path.join(root, 'data/translations', locale, 'manual.jsonl');
   const before = await Promise.all(['fr', 'ja'].map((locale) => readFile(manual(locale), 'utf8')));
   const rows = before[0].trim().split('\n').map(JSON.parse);
@@ -56,7 +57,7 @@ async function fixture(t) {
   const reset = async () => {
     for (const [index, locale] of ['fr', 'ja'].entries()) await writeFile(manual(locale), before[index]);
   };
-  return { root, config, manual, before, directory, file, reset, translations };
+  return { root, config, auto, manual, before, directory, file, reset, translations };
 }
 
 for (const format of Object.keys(extensions)) {
@@ -76,7 +77,8 @@ for (const format of Object.keys(extensions)) {
     if (format === 'xliff') assert.match(text, /version="1.2"/);
     await f.reset();
     await importTranslations(f.config, format, undefined, { directory: f.directory });
-    const rows = (await readFile(f.manual('fr'), 'utf8')).trim().split('\n').map(JSON.parse);
+    assert.equal(await readFile(f.manual('fr'), 'utf8'), f.before[0]);
+    const rows = (await readFile(f.auto('fr'), 'utf8')).trim().split('\n').map(JSON.parse);
     assert.deepEqual(rows.map((row) => row.at(-1)), f.translations);
     assert.equal(rows.filter((row) => row.length === 3 && row[1] === 'Open').length, 2);
   });
@@ -107,7 +109,7 @@ for (const format of Object.keys(extensions)) {
       importTranslations(f.config, format, undefined, { directory: f.directory }),
       /No translations were changed/,
     );
-    assert.deepEqual(await Promise.all(['fr', 'ja'].map((locale) => readFile(f.manual(locale), 'utf8'))), f.before);
+    assert.deepEqual(await Promise.all(['fr', 'ja'].map((locale) => readFile(f.auto(locale), 'utf8'))), f.before);
   });
   test(`${format} rejects missing files and symlinks`, async (t) => {
     const f = await fixture(t);
@@ -137,12 +139,13 @@ for (const name of ['json', 'csv', 'xliff', 'handoff']) {
         import: ({ languageId, files }) => {
           calls.push(`import:${languageId}`);
           assert.equal(files[0].path, 'custom.txt');
-          return [];
+          return [{ context: 'button', source: 'Open', translation: 'Custom' }];
         },
       }],
     };
     await exportTranslations(config, name, undefined, { directory: f.directory });
     await importTranslations(config, name, undefined, { directory: f.directory });
+    assert.match(await readFile(f.auto('fr'), 'utf8'), /Custom/);
     assert.deepEqual(calls, ['export:en:fr', 'export:en:ja', 'import:fr', 'import:ja']);
     assert.equal(await readFile(path.join(f.directory, 'fr/custom.txt'), 'utf8'), 'custom');
   });
@@ -181,7 +184,7 @@ test('CSV accepts reordered headers, CRLF, BOM, escaped quotes and empty transla
     f.file('csv'),
     '\uFEFFtranslation,source,context\r\n"",Open,button\r\n"Bonjour, ""ami""\r\n次",Open,door\r\n',
   );
-  await importTranslations(f.config, 'csv', undefined, { directory: f.directory });
+  await importTranslations(f.config, 'csv', undefined, { directory: f.directory, to: 'manual' });
   const rows = (await readFile(f.manual('fr'), 'utf8')).trim().split('\n').map(JSON.parse);
   assert.equal(rows.find((row) => row[0] === 'button').at(-1), '');
   assert.equal(rows.find((row) => row[0] === 'door').at(-1), 'Bonjour, "ami"\r\n次');
@@ -272,14 +275,14 @@ test('converter factories add guidance without changing source, existing transla
   for (const create of [createJsonConverter, createCsvConverter, createXliffConverter]) {
     const f = await pluralFixture(t);
     const converter = create({ plural: true });
-    const config = { ...f.config, converter };
+    const config = { ...f.config, export: { plural: false }, converter };
     const options = { directory: f.directory };
     await exportTranslations(config, converter.name, undefined, options);
     const text = await readFile(f.file(converter.name, 'hr'), 'utf8');
     assert.ok(text.includes(original));
     assert.equal(text.split(adapted).length, 3);
     await importTranslations(config, converter.name, undefined, options);
-    assert.equal(await readFile(f.manual('hr'), 'utf8'), f.rows);
+    assert.equal(await readFile(f.auto('hr'), 'utf8'), f.rows);
     await exportTranslations(config, converter.name, undefined, { ...options, plural: false });
     assert.equal((await readFile(f.file(converter.name, 'hr'), 'utf8')).split(adapted).length, 2);
   }
@@ -351,7 +354,7 @@ test('CLI export flags override project plural settings only when specified', as
       [true, [], true],
     ]
   ) {
-    const config = { ...f.config, translation: { plural } };
+    const config = { ...f.config, translation: { plural: !plural }, export: { plural } };
     await writeFile(
       configFile,
       `export default {...${JSON.stringify(config)},[Symbol.for('@fluentic/i18n-cli/config')]:true};`,

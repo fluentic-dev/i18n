@@ -14,7 +14,7 @@ export type RunEvent =
     total: number;
   }
   | { type: 'message:translated'; id: string; languageId: string; }
-  | { type: 'info'; message: string; details?: Record<string, string>; block?: string; }
+  | { type: 'info'; message: string; verbose?: boolean; details?: Record<string, string>; block?: string; }
   | { type: 'warning'; message: string; details?: string[]; }
   | { type: 'error'; error: unknown; context?: string; details?: Record<string, string>; };
 
@@ -112,6 +112,7 @@ export function createConsoleReporter(
         if (options.verbose) tagged('TRANSLATED', `${event.languageId} ${event.id}`, 2);
         break;
       case 'info': {
+        if (event.verbose && !options.verbose) break;
         if (event.block !== undefined) {
           block(event.message, event.block);
           break;

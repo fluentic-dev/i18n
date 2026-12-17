@@ -10,7 +10,16 @@ import { displayPath } from './display-path';
 import { contextualError } from './errors';
 import { createConsoleReporter, type Reporter } from './events';
 import { lint } from './lint';
-import { conflict, exportTranslations, extract, importTranslations, merge, translateAuto, update } from './run';
+import {
+  conflict,
+  exportTranslations,
+  extract,
+  importTranslations,
+  merge,
+  moveTranslations,
+  translateAuto,
+  update,
+} from './run';
 import { withTranslationProgress } from './translation-progress';
 
 const program = new Command();
@@ -18,7 +27,7 @@ program.name('fluentic-i18n').description('Fluentic i18n extraction and catalog 
   '-c, --config <file>',
   'Config file',
 ).option('--debug', 'Show technical error details')
-  .option('-v, --verbose', 'Show individual files and translated message IDs')
+  .option('-v, --verbose', 'Show individual files, translated message IDs, and move counts by language')
   .option('--no-color', 'Disable colored output')
   .exitOverride();
 let commandName = 'command';
@@ -106,6 +115,15 @@ for (const [name, action] of [['merge', merge], ['conflict', conflict]] as const
   });
 }
 
+program.command('move')
+  .description(
+    'Move all translations to the selected file and clear the other. If the texts differ, keep the manual text.',
+  )
+  .addOption(new Option('--to <layer>', 'Destination layer').choices(['auto', 'manual']).makeOptionMandatory())
+  .action(async ({ to }: { to: 'auto' | 'manual'; }) => {
+    await moveTranslations(await loadConfig(), to, reporter());
+  });
+
 for (const [name, action] of [['translate', translateAuto], ['update', update]] as const) {
   const command = program.command(name).description(descriptions[name]);
   if (name === 'update') extractionFlags(command);
@@ -142,13 +160,23 @@ for (const [name, action] of [['export', exportTranslations], ['import', importT
       '--no-plural',
       'Omit plural templates',
     );
+  } else {
+    exchange.addOption(
+      new Option('--to <layer>', 'Import destination (default: import.to or auto)').choices(['auto', 'manual']),
+    );
   }
-  exchange.action(async (converter: string, options: { output?: string; input?: string; plural?: boolean; }) => {
-    await action(await loadConfig(), converter, reporter(), {
-      directory: options.output ?? options.input,
-      ...(options.plural === undefined ? {} : { plural: options.plural }),
-    });
-  });
+  exchange.action(
+    async (
+      converter: string,
+      options: { output?: string; input?: string; plural?: boolean; to?: 'auto' | 'manual'; },
+    ) => {
+      await action(await loadConfig(), converter, reporter(), {
+        directory: options.output ?? options.input,
+        ...(options.to && { to: options.to }),
+        ...(options.plural === undefined ? {} : { plural: options.plural }),
+      });
+    },
+  );
 }
 
 for (const command of [program, ...program.commands]) {

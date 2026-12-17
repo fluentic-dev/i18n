@@ -26,11 +26,18 @@ Replace `json` with `csv` or `xliff` for the other formats. The folder options w
 | `xliff`   | `fr/messages.xlf`                  | XLIFF 1.2 with source/target text, notes, and a Fluentic context group                        |
 | `handoff` | `input/fr.json` → `output/fr.json` | Missing translations only, short keys, shared manifest and optional context                   |
 
-JSON, CSV, and XLIFF export all current source messages with their effective manual/automatic translations, including empty values for missing translations. Import expects exactly the corresponding file in each configured locale folder. Edit only translation values, the CSV translation column, or XLIFF targets. Source and context identify a message; changing them can make the import invalid. Rows may be omitted for a partial import. An empty translation explicitly clears that manual entry; an existing automatic translation can then become effective when merged. Source notes and metadata remain owned by the app's source catalog.
+Imports write to `auto.jsonl` by default. Set `import: { to: 'manual' }` in `defineConfig` to use `manual.jsonl` for all formats, including handoff and custom converters. Pass `--to auto` or `--to manual` to override that choice for one import. The other file stays unchanged. When both files have a translation, `merge` uses the manual text.
+
+```sh
+fluentic-i18n import json --to manual
+fluentic-i18n import handoff --to auto
+```
+
+JSON, CSV, and XLIFF export all current source messages with their effective manual/automatic translations, including empty values for missing translations. Import expects exactly the corresponding file in each configured locale folder. Edit only translation values, the CSV translation column, or XLIFF targets. Source and context identify a message; changing them can make the import invalid. Rows may be omitted for a partial import. An empty translation explicitly clears that entry in the selected file. Source notes and metadata remain owned by the app's source catalog.
 
 CSV follows [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), including quoted commas, quotes, and multiline text; import also accepts a UTF-8 BOM, LF newlines, and reordered columns. XLIFF uses the [1.2 namespace and structure](https://docs.oasis-open.org/xliff/v1.2/os/xliff-core.html). This built-in supports the exported single-file, flat `trans-unit` layout with plain text or CDATA in source/target. Rich-text message tags are XML-escaped text. XLIFF 2.x, grouped units, inline XML codes, DTDs, and entity declarations require a custom converter; unsupported structures produce errors rather than flattening message content.
 
-Imports validate every locale before writing manual layers. Malformed files, duplicate messages, unknown source/context pairs, and unsafe paths fail without changing translation layers. These general exchange formats do not perform the handoff's snapshot and ICU contract checks. Export overwrites its own files; keep reviewed edits elsewhere before re-exporting. Import does not extract or merge automatically.
+Imports validate every locale before writing to the selected layer. Malformed files, duplicate messages, unknown source/context pairs, and unsafe paths fail without changing translation layers. These general exchange formats do not perform the handoff's snapshot and ICU contract checks. Export overwrites its own files; keep reviewed edits elsewhere before re-exporting. Import does not extract or merge automatically.
 
 ## Translate with a coding agent
 
@@ -46,13 +53,13 @@ pnpm exec fluentic-i18n merge
 
 Export writes only missing translations as minimal `input/<locale>.json` dictionaries. For example, `{"m0":"Pay {amount}"}` becomes `{"m0":"Payer {amount}"}` in `output/fr.json`. The agent preserves every key and writes all matching locale files. A shared optional `context.json` contains message context, notes, metadata and locale-specific plural templates. `manifest.json` records source identities and snapshots for the importer; the agent leaves it untouched.
 
-The CLI prints a ready-to-copy guide with absolute folder paths and JSON/ICU rules. Import validates the complete batch before writing any manual translations, including duplicate keys, missing/extra files and keys, nonempty string values, ICU syntax, placeholders, tags, and formatting contracts. Locale-specific plural categories are allowed. Identical source and translated text produces a warning, since names may legitimately stay unchanged. Structural validation cannot judge translation quality.
+The CLI prints a ready-to-copy guide with absolute folder paths and JSON/ICU rules. Import validates the complete batch before writing any translations, including duplicate keys, missing/extra files and keys, nonempty string values, ICU syntax, placeholders, tags, and formatting contracts. Locale-specific plural categories are allowed. Identical source and translated text produces a warning, since names may legitimately stay unchanged. Structural validation cannot judge translation quality.
 
 On output errors, import prints a correction prompt with file/key diagnostics. Paste it back into the agent and rerun import after correction. If source messages or translation layers changed, run `extract` and export a fresh handoff instead. Every export replaces `input/` with only currently missing entries and refreshes the manifest and optional context. Existing `output/` files are preserved for the agent to reuse and update. Matching source identities retain their short keys; retired keys are never reused for different messages. The agent must reconcile output with the current input, removing obsolete keys/files before import. When nothing is missing, export leaves `input/` empty, preserves output, and reports no work. Reuse the same handoff folder for later exports. Without folder options, both commands use `<output>/<dirs.exports>/handoff`, normally `i18n/data/exports/handoff`. Imports stage all writes and use per-file atomic replacement with rollback on write failure; avoid concurrent catalog writers during import. Run `merge` separately after a successful import.
 
 ## Plural templates
 
-Export uses `translation.plural` by default. Set `plural` on a converter to override it for that format. A command-line `--plural` or `--no-plural` flag takes precedence for one export. The programmatic equivalent is `exportTranslations(config, 'csv', undefined, { plural: false })`. Each override replaces the whole plural setting. With no setting, adaptation is enabled.
+Set `export.plural` in `defineConfig` to control plural templates across all formats. It accepts a boolean or a plural options object. When omitted, exports use `translation.plural`. Set `plural` on a converter to override the project default for that format. A command-line `--plural` or `--no-plural` flag takes precedence for one export. The programmatic equivalent is `exportTranslations(config, 'csv', undefined, { plural: false })`. Each override replaces the whole plural setting. With no setting, adaptation is enabled.
 
 When a target needs different plural branches, the CLI adds a translation template alongside the unchanged source and translation. JSON and custom converters receive `item.template`, CSV gets a `template` column, XLIFF gets a note marked `from="fluentic-template"`, and handoff adds `templates[languageId]` to the message in `context.json`. These are suggestions in the source language. Edit the translation field or handoff output. Built-in importers ignore template text.
 
@@ -75,7 +82,8 @@ import {
 
 export default defineConfig({
   languages: { source: 'en', targets: ['hr', 'fr'] },
-  translation: { plural: true },
+  export: { plural: true },
+  import: { to: 'auto' },
   converter: [
     createCsvConverter({ plural: false }),
     createXliffConverter({ plural: { expand: false } }),
@@ -139,7 +147,7 @@ pnpm exec fluentic-i18n import json
 pnpm exec fluentic-i18n merge
 ```
 
-The French exchange file is `i18n/data/exports/json/fr/messages.json`. Import reads files recursively from each language's converter folder and writes their records into the manual layer. Non-empty imported translations therefore take priority when merged. Import replaces existing manual records with the same ID, including when an imported translation is empty; review imported files before merging. Import does not merge or extract automatically. Export reconstructs readable records directly from the automatic and manual translation layers. Run `extract` first when source files changed.
+The French exchange file is `i18n/data/exports/json/fr/messages.json`. Import reads files recursively from each language's converter folder and replaces records with matching IDs in the selected layer, including empty translations. Review imported files before merging. Import does not merge or extract automatically. Export reconstructs readable records directly from the automatic and manual translation layers. Run `extract` first when source files changed.
 
 ## Support additional formats
 

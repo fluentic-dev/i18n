@@ -39,13 +39,14 @@ async function fixture(t) {
   await extract(config);
   const directory = path.join(root, 'handoff');
   const options = { directory };
+  const auto = (language) => path.join(root, 'data/translations', language, 'auto.jsonl');
   const manual = (language) => path.join(root, 'data/translations', language, 'manual.jsonl');
   const output = (language) => path.join(directory, 'output', `${language}.json`);
   const input = (language) => path.join(directory, 'input', `${language}.json`);
   const before = await Promise.all(['fr', 'ja'].map((language) => readFile(manual(language), 'utf8')));
   const prompt = await exportHandoff(config, options);
   for (const language of ['fr', 'ja']) await writeFile(output(language), await readFile(input(language)));
-  return { root, source, config, directory, options, manual, output, input, before, prompt };
+  return { root, source, config, directory, options, auto, manual, output, input, before, prompt };
 }
 
 test('minimal handoff round trip preserves contextual identities and writes manual translations', async (t) => {
@@ -66,7 +67,7 @@ test('minimal handoff round trip preserves contextual identities and writes manu
     Object.entries(input).map(([key, value]) => [key, value === 'Open' ? `Ouvrir ${key}` : value]),
   );
   await writeFile(f.output('fr'), JSON.stringify(translated));
-  await importHandoff(f.config, f.options);
+  await importHandoff(f.config, { ...f.options, to: 'manual' });
   const rows = (await readFile(f.manual('fr'), 'utf8')).trim().split('\n').map(JSON.parse);
   assert.equal(rows.filter((row) => row.length === 3 && row[2].startsWith('Ouvrir')).length, 2);
   await merge(f.config);
@@ -192,7 +193,7 @@ for (
       await symlink(f.input('ja'), f.output('ja'));
     }
     await assert.rejects(importHandoff(f.config, f.options), /Copy this to your coding agent/);
-    assert.deepEqual(await Promise.all(['fr', 'ja'].map((language) => readFile(f.manual(language), 'utf8'))), f.before);
+    assert.deepEqual(await Promise.all(['fr', 'ja'].map((language) => readFile(f.auto(language), 'utf8'))), f.before);
   });
 }
 
@@ -294,7 +295,7 @@ test('a failed second rename rolls back the first language', async (t) => {
     fs.rename = original;
     syncBuiltinESMExports();
   }
-  assert.deepEqual(await Promise.all(['fr', 'ja'].map((locale) => readFile(f.manual(locale), 'utf8'))), f.before);
+  assert.deepEqual(await Promise.all(['fr', 'ja'].map((locale) => readFile(f.auto(locale), 'utf8'))), f.before);
 });
 
 test('existing exchange API supports the built-in name without a reporter', async (t) => {
@@ -309,7 +310,8 @@ test('existing exchange API supports the built-in name without a reporter', asyn
     );
   }
   await importTranslations(f.config, 'handoff');
-  assert.notEqual(await readFile(f.manual('fr'), 'utf8'), f.before[0]);
+  assert.notEqual(await readFile(f.auto('fr'), 'utf8'), f.before[0]);
+  assert.equal(await readFile(f.manual('fr'), 'utf8'), f.before[0]);
 });
 
 test('preserved output cannot be remapped after the manifest is lost', async (t) => {
@@ -318,4 +320,14 @@ test('preserved output cannot be remapped after the manifest is lost', async (t)
   await rm(path.join(f.directory, 'manifest.json'));
   await assert.rejects(exportHandoff(f.config, f.options), /Restore manifest.json/);
   assert.equal(await readFile(f.output('fr'), 'utf8'), output);
+});
+
+test('handoff honors the configured import layer and an explicit override', async (t) => {
+  for (const to of [undefined, 'auto']) {
+    const f = await fixture(t);
+    await importHandoff({ ...f.config, import: { to: 'manual' } }, { ...f.options, to });
+    const target = to ?? 'manual';
+    assert.notEqual(await readFile(f[target]('fr'), 'utf8'), f.before[0]);
+    assert.equal(await readFile(f[target === 'auto' ? 'manual' : 'auto']('fr'), 'utf8'), f.before[0]);
+  }
 });

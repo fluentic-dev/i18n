@@ -6,6 +6,15 @@ The package keeps translation providers and format converters as functions. The 
 
 The optional top-level `meta` field on `defineConfig` accepts any JSON value. For example, a project script that imports the config can read `meta: { team: 'localization' }`. The CLI ignores this field during extraction, translation, linting and merge. It does not copy it into `translations/meta.jsonl` or send it to providers. To attach context to individual messages, use message-level notes or metadata.
 
+## Move translations between layers
+
+```sh
+fluentic-i18n move --to auto
+fluentic-i18n move --to manual
+```
+
+Each command consolidates translations for all configured target languages into the selected file and leaves the other file's translation values blank. Keys and contexts stay in place. If both layers contain different translations, the manual value wins in either direction, as it does during merge. The old automatic value is discarded. The command does not call providers or rebuild runtime catalogs.
+
 ## Automatic translation formats
 
 Set `translator` or `getTranslator` at the root of `defineConfig`. Use `translation: { batch: 30, concurrency: 2, plural: true }` for project overrides. Each supplied field replaces its provider setting, including the entire `plural` object. Use `plural: false` to keep the source categories or `plural: { expand: false }` to remove unsupported categories only. Raw ICU mode defaults to no adaptation.
@@ -34,11 +43,18 @@ pnpm exec fluentic-i18n merge
 
 JSON writes `<locale>/messages.json` as an array of translation records. CSV writes `<locale>/messages.csv` with `context,source,translation` columns and quoted multiline fields. XLIFF writes `<locale>/messages.xlf` as XLIFF 1.2 with text targets, notes, and context. XLIFF supports the exported flat, single-file layout; inline XML codes and grouped units require a custom converter. Message markup is preserved as escaped XML text.
 
-All exchange commands print their exchange folder relative to the working directory when shorter, marked `(default)` when no CLI folder option is supplied. The default is `<output>/<dirs.exports>/<converter>`. Explicit folder options also work for custom converters. JSON/CSV/XLIFF include all current messages and effective translations; `handoff` exports only missing translations. General imports validate all locale files and source identities before writing, but do not apply the handoff's snapshot/ICU checks. Partial rows are supported; an empty translation clears the manual entry. Import retains the source catalog's notes and metadata.
+Imports write to `auto.jsonl` by default. Set `import: { to: 'manual' }` in `defineConfig` to use `manual.jsonl` for all formats, including handoff and custom converters. Pass `--to auto` or `--to manual` to override that choice for one import. The other file stays unchanged. When both files have a translation, `merge` uses the manual text.
+
+```sh
+fluentic-i18n import json --to manual
+fluentic-i18n import handoff --to auto
+```
+
+All exchange commands print their exchange folder relative to the working directory when shorter, marked `(default)` when no CLI folder option is supplied. The default is `<output>/<dirs.exports>/<converter>`. Explicit folder options also work for custom converters. JSON/CSV/XLIFF include all current messages and effective translations; `handoff` exports only missing translations. General imports validate all locale files and source identities before writing, but do not apply the handoff's snapshot/ICU checks. Partial rows are supported; an empty translation clears the entry in the selected file. Import retains the source catalog's notes and metadata.
 
 Use `converter` for one converter or an array. Import `defineConverter` from `@fluentic/i18n-cli` for custom formats. Import `createJsonConverter`, `createCsvConverter`, `createXliffConverter` and `createHandoffConverter` from `@fluentic/i18n-cli/converters` to configure built-ins.
 
-Export uses `translation.plural` by default. Set `plural` on a converter to override it for that format. A command-line `--plural` or `--no-plural` flag takes precedence for one export. The programmatic equivalent is `exportTranslations(config, 'csv', undefined, { plural: false })`. Each override replaces the whole plural setting. With no setting, adaptation is enabled.
+Set `export.plural` in `defineConfig` to control plural templates across all formats. It accepts a boolean or a plural options object. When omitted, exports use `translation.plural`. Set `plural` on a converter to override the project default for that format. A command-line `--plural` or `--no-plural` flag takes precedence for one export. The programmatic equivalent is `exportTranslations(config, 'csv', undefined, { plural: false })`. Each override replaces the whole plural setting. With no setting, adaptation is enabled.
 
 When a target needs different plural branches, the CLI adds a translation template alongside the unchanged source and translation. JSON and custom converters receive `item.template`, CSV gets a `template` column, XLIFF gets a note marked `from="fluentic-template"`, and handoff adds `templates[languageId]` to the message in `context.json`. These are suggestions in the source language. Edit the translation field or handoff output. Built-in importers ignore template text.
 
@@ -76,7 +92,7 @@ translation-handoff/
 
 Each input is a flat object such as `{"m0":"Pay {amount}"}`. Output uses the same keys and translated values, for example `{"m0":"Payer {amount}"}`. Short IDs are local to the handoff; the manifest maps them back to source messages, including context. Context is stored once across locales. The printed prompt contains absolute input/output paths and the required JSON and ICU rules. The agent does not need to read the manifest.
 
-Import validates the whole batch before changing manual translation layers. It rejects missing/extra files or keys, duplicate JSON keys, empty/non-string values, invalid ICU syntax, changed placeholders/tags/formatting contracts, unsafe locale paths, and symbolic links. Target-language plural categories can differ. Identical source and translation values produce warnings. Validation checks structure, not translation quality.
+Import validates the whole batch before changing the destination files. It rejects missing/extra files or keys, duplicate JSON keys, empty/non-string values, invalid ICU syntax, changed placeholders/tags/formatting contracts, unsafe locale paths, and symbolic links. Target-language plural categories can differ. Identical source and translation values produce warnings. Validation checks structure, not translation quality.
 
 Source changes (including notes and context) or changes to an exported locale's automatic/manual layers invalidate the handoff. Run `extract` and export again to refresh the handoff in that case. Repairable output failures print a prompt with exact file/key diagnostics to paste back into the coding agent. Correct the output and rerun import. No translation layers change on validation failure. Successful import stages files and replaces each file by rename, with rollback on write failure; this is not a cross-file transaction against process crashes or concurrent writers. Run `merge` afterward to rebuild runtime catalogs.
 

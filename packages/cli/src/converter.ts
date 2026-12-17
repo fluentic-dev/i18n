@@ -1,5 +1,16 @@
-import type { Converter } from './types';
+import type { I18nConfig } from './config';
+import type { Converter, ExportOptions, ImportOptions } from './types';
 import { validateTranslationOptions } from './validate-translators';
+
+export function exportPlural(config: I18nConfig, converter: Converter | undefined, options: ExportOptions) {
+  return options.plural ?? converter?.plural ?? config.export?.plural ?? config.translation?.plural ?? true;
+}
+
+export function importDestination(config: I18nConfig, options: ImportOptions) {
+  const to = options.to ?? config.import?.to ?? 'auto';
+  if (to !== 'auto' && to !== 'manual') throw new Error('Import destination must be "auto" or "manual".');
+  return to;
+}
 
 export function validateConverter(value: Converter, field: string) {
   if (

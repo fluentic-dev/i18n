@@ -17,6 +17,7 @@
     "bound-message-descriptors",
     "builtin-exchange-formats",
     "callable-child-contexts",
+    "catalog-layer-imports",
     "cli-friendly-reporting",
     "cli-lint",
     "cli-polished-output",

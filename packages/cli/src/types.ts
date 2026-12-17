@@ -75,6 +75,7 @@ export type Converter = ConverterOptions & {
 };
 
 export type ExchangeOptions = { directory?: string; };
+export type ImportOptions = ExchangeOptions & { to?: 'auto' | 'manual'; };
 export type ExportOptions = ExchangeOptions & ConverterOptions;
 
 export type ProviderTranslatorOptions = {

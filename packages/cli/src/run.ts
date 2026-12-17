@@ -2,8 +2,9 @@ import { compileCatalog } from '@fluentic/i18n-compiler';
 import { randomUUID } from 'node:crypto';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type ExtractStats, extractWithCache } from './cache';
+import { compareMessages, type ExtractStats, extractWithCache } from './cache';
 import { getConfigEnv, type I18nConfig, prepareConfig } from './config';
+import { exportPlural, importDestination } from './converter';
 import { resolveConverter } from './converters';
 import { displayPath } from './display-path';
 import { contextualError, errorMessage } from './errors';
@@ -17,6 +18,7 @@ import type {
   DefinedTranslator,
   ExchangeOptions,
   ExportOptions,
+  ImportOptions,
   MessageRecord,
   TranslationItem,
   TranslationRecord,
@@ -115,6 +117,89 @@ function getCatalogFormats(formats: I18nConfig['catalogFormat']) {
   return selected;
 }
 
+async function replaceRecords(file: string, records: TranslationRecord[]) {
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeRecords(temporary, records);
+    await rename(temporary, file);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+export async function moveTranslations(config: I18nConfig, to: 'auto' | 'manual', report?: Reporter) {
+  if (to !== 'auto' && to !== 'manual') throw new Error('Choose auto or manual as the destination.');
+  const prepared = prepareConfig(config);
+  const from = to === 'auto' ? 'manual' : 'auto';
+  report?.({ type: 'phase:start', phase: 'move' });
+  const messages = (await readMessages(prepared)).sort(compareMessages);
+  if (!messages.length) throw new Error('No source messages. Run extract first.');
+  function checkUnique(records: MessageRecord[], file: string) {
+    if (new Set(records.map((item) => item.id)).size !== records.length) {
+      throw new Error(`Duplicate messages in ${displayPath(file)}. Resolve duplicates before moving translations.`);
+    }
+  }
+  checkUnique(messages, getPaths(prepared).meta);
+  const pending = [];
+  let copied = 0;
+  let matched = 0;
+  let conflicts = 0;
+  // Validate every target before clearing any translations.
+  for (const language of prepared.languages.targets) {
+    const paths = getPaths(prepared, language);
+    const auto = await readRecords(paths.auto, messages);
+    const manual = await readRecords(paths.manual, messages);
+    checkUnique(auto, paths.auto!);
+    checkUnique(manual, paths.manual!);
+    const source = from === 'auto' ? auto : manual;
+    const count = source.filter((item) => item.translation).length;
+    const inOrder = (rows: TranslationRecord[]) =>
+      rows.every((row, index) => index === 0 || compareMessages(rows[index - 1], row) <= 0);
+    if (!count && inOrder(auto) && inOrder(manual)) continue;
+    const destination = new Map((to === 'auto' ? auto : manual).map((row) => [row.id, row.translation]));
+    for (const row of source) {
+      if (!row.translation) continue;
+      const existing = destination.get(row.id);
+      if (!existing) copied++;
+      else if (existing === row.translation) matched++;
+      else conflicts++;
+    }
+    pending.push({ language, paths, count, records: combineLayers(messages, auto, manual) });
+  }
+  const blanks = mergeLayer(messages, [], from);
+  const format = new Intl.NumberFormat('en-US').format;
+  for (const { language, paths, count, records } of pending) {
+    // A failed second rename leaves a complete destination and a retryable source.
+    await replaceRecords(paths[to]!, records);
+    await replaceRecords(paths[from]!, blanks);
+    report?.({
+      type: 'info',
+      verbose: true,
+      message: `${language}: ${count ? `cleared ${format(count)} entries in ${from}.jsonl` : 'sorted only'}`,
+    });
+  }
+  const total = copied + matched + conflicts;
+  const details: Record<string, string> = { Direction: `${from}.jsonl → ${to}.jsonl` };
+  if (total) {
+    const languages = pending.filter((item) => item.count).length;
+    details.Copied = `${format(copied)} into empty entries`;
+    if (matched) details.Unchanged = `${format(matched)} already matched`;
+    if (conflicts) {
+      details.Conflicts = `${format(conflicts)} · ${
+        to === 'auto' ? 'replaced auto text with manual text' : 'kept existing manual text and discarded auto text'
+      }`;
+    }
+    details.Cleared = `${format(total)} ${total === 1 ? 'entry' : 'entries'} in ${from}.jsonl across ${languages} ${
+      languages === 1 ? 'language' : 'languages'
+    }`;
+  } else {
+    details.Status = `No translations to move. ${from}.jsonl is already blank.`;
+  }
+  const sorted = pending.filter((item) => !item.count).map((item) => item.language);
+  if (sorted.length) details['Sorted only'] = sorted.join(', ');
+  report?.({ type: 'phase:end', phase: 'move', details });
+}
+
 export async function merge(config: I18nConfig, report?: Reporter): Promise<void> {
   const prepared = (await import('./config')).prepareConfig(config);
   const formats = getCatalogFormats(prepared.catalogFormat);
@@ -139,9 +224,7 @@ export async function merge(config: I18nConfig, report?: Reporter): Promise<void
   for (const languageId of prepared.languages.targets) {
     const paths = getPaths(prepared, languageId);
     const merged = await readableMerged(prepared, languageId, messages);
-    const ordered = [...merged].sort((a, b) =>
-      (a.context ?? '').localeCompare(b.context ?? '') || a.source.localeCompare(b.source)
-    );
+    const ordered = [...merged].sort(compareMessages);
     const rows = prepared.compiled
       ? [
         { compiled: true },
@@ -424,16 +507,10 @@ async function translateLanguage(
         ...auto.filter((item) => !translated.has(item.id)),
         ...request.items.flatMap((item) => translated.get(item.id) ?? []),
       ];
-      const temporary = `${file}.${randomUUID()}.tmp`;
-      try {
-        await writeRecords(temporary, records);
-        await rename(temporary, file);
-        saved = count;
-        lastSave = performance.now();
-        progress();
-      } finally {
-        await rm(temporary, { force: true });
-      }
+      await replaceRecords(file, records.sort(compareMessages));
+      saved = count;
+      lastSave = performance.now();
+      progress();
     }).catch((error) => {
       writeFailure = { error };
     });
@@ -564,7 +641,7 @@ export async function exportTranslations(
   report?.({ type: 'info', message: `Converter: ${converterName}` });
   const root = exchangeRoot(config, converterName, options, report);
   await noSymlinks(root, root);
-  const plural = options.plural ?? handler.converter.plural ?? config.translation?.plural ?? true;
+  const plural = exportPlural(config, handler.converter, options);
   if (handler.kind === 'folder') {
     await handler.export(config, { directory: root, plural }, report);
     report?.({
@@ -642,18 +719,20 @@ export async function importTranslations(
   config: I18nConfig,
   converterName: string,
   report?: Reporter,
-  options: ExchangeOptions = {},
+  options: ImportOptions = {},
 ): Promise<void> {
   const prepared = prepareConfig(config);
   const handler = resolveConverter(config, converterName);
   checkExchangeLanguages(prepared.languages.targets);
+  const to = importDestination(config, options);
   report?.({ type: 'phase:start', phase: 'import' });
+  report?.({ type: 'info', message: `Destination: ${to}.jsonl` });
   report?.({ type: 'info', message: `Converter: ${converterName}` });
   const root = exchangeRoot(config, converterName, options, report);
   await noSymlinks(root, root);
   if (handler.kind === 'folder') {
     let filesUpdated = 0;
-    await handler.import(config, { directory: root }, (event) => {
+    await handler.import(config, { directory: root, to }, (event) => {
       if (event.type === 'file:processed') filesUpdated++;
       report?.(event);
     });
@@ -708,9 +787,9 @@ export async function importTranslations(
           }. No translations were changed.`,
         );
       }
-      const manualPath = getPaths(prepared, languageId).manual!;
-      await noSymlinks(manualPath, getPaths(prepared).translations);
-      const byId = new Map((await readRecords(manualPath, messages)).map((item) => [item.id, item]));
+      const destination = getPaths(prepared, languageId)[to]!;
+      await noSymlinks(destination, getPaths(prepared).translations);
+      const byId = new Map((await readRecords(destination, messages)).map((item) => [item.id, item]));
       const seen = new Set<string>();
       for (const item of imported) {
         if (
@@ -739,7 +818,7 @@ export async function importTranslations(
         },
         message: `${languageId}: ${imported.length} translations validated from ${files.length} files.`,
       });
-      pending.push({ file: manualPath, records: [...byId.values()] });
+      pending.push({ file: destination, records: [...byId.values()].sort(compareMessages) });
     }
     // Parse and validate every locale before changing any authoring layer.
     for (const { file, records } of pending) {
@@ -800,6 +879,14 @@ async function readableMerged(
   const paths = getPaths(config, languageId);
   const autoRecords = await readRecords(paths.auto, messages);
   const manualRecords = await readRecords(paths.manual, messages);
+  return combineLayers(messages, autoRecords, manualRecords);
+}
+
+function combineLayers(
+  messages: MessageRecord[],
+  autoRecords: TranslationRecord[],
+  manualRecords: TranslationRecord[],
+): TranslationRecord[] {
   const auto = new Map(autoRecords.map((item) => [item.id, item]));
   const manual = new Map(manualRecords.map((item) => [item.id, item]));
   return messages.map((item) => ({

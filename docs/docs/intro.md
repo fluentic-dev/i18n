@@ -17,7 +17,7 @@ Manual translations are first-class: a team can translate every message manually
 The CLI keeps shared metadata plus three files for each target language:
 
 - `meta.jsonl` stores each source message's notes and structured metadata once.
-- `manual.jsonl` holds translations entered by people or imported from external tools.
+- `manual.jsonl` holds translations entered by people or imported with `--to manual`.
 - `auto.jsonl` holds provider results for previously untranslated messages.
 - `merged.jsonl` is generated from those layers; non-empty manual translations take priority.
 

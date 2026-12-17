@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { conflict, defineConfig, extract, merge } from '../packages/cli/dist/index.mjs';
+import { conflict, defineConfig, extract, merge, update } from '../packages/cli/dist/index.mjs';
 import { createI18nManager } from '../packages/i18n/dist/adapter.js';
 import { getSnapshot } from '../packages/i18n/dist/hydration.js';
 
@@ -118,4 +118,41 @@ test('conflict rebuilds generated files and refuses to overwrite conflicted auth
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('update keeps catalogs in context and source order and skips manual translations', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'fluentic-order-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(
+    path.join(root, 'messages.ts'),
+    `import { t } from '@fluentic/i18n';
+    t.context('menu').text('Open');
+    t.text('YTD to {date}');
+    t.text('Hello');`,
+  );
+  const config = defineConfig({
+    root,
+    output: root,
+    files: { includes: ['messages.ts'] },
+    languages: { source: 'en', targets: ['de'] },
+    translator: ({ items }) => {
+      assert.deepEqual(items.map((item) => item.source), ['Hello']);
+      return items.map(({ id }) => ({ id, translation: 'Hallo' }));
+    },
+  });
+  const base = path.join(root, 'translations/de');
+  const read = async (name) =>
+    (await readFile(path.join(base, name + '.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
+  await extract(config);
+  const manual = ['YTD to {date}', 'Jahresbeginn bis {date}'];
+  const existing = ['menu', 'Open', 'Öffnen'];
+  await writeFile(path.join(base, 'manual.jsonl'), JSON.stringify(manual));
+  await writeFile(path.join(base, 'auto.jsonl'), JSON.stringify(existing));
+  await update(config);
+  const hello = ['Hello', 'Hallo'];
+  assert.deepEqual(await read('auto'), [hello, [manual[0], ''], existing]);
+  assert.deepEqual(await read('manual'), [['Hello', ''], manual, ['menu', 'Open', '']]);
+  assert.deepEqual(await read('merged'), [hello, manual, existing]);
+  await update(config);
+  assert.deepEqual(await read('auto'), [hello, [manual[0], ''], existing]);
 });

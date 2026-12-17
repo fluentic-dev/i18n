@@ -2,10 +2,10 @@ import { compileMessage } from '@fluentic/i18n-compiler';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { extractWithCache } from './cache';
+import { compareMessages, extractWithCache } from './cache';
 import { messageContract as contract } from './catalog-validation';
 import { type I18nConfig, prepareConfig } from './config';
-import { configuredConverter } from './converter';
+import { configuredConverter, exportPlural, importDestination } from './converter';
 import { displayPath } from './display-path';
 import { errorMessage, GuidanceError } from './errors';
 import type { Reporter } from './events';
@@ -14,7 +14,7 @@ import { noSymlinks } from './exchange-paths';
 import { serializeJsonl } from './jsonl';
 import { getPaths, readMeta, readRecords } from './store';
 import { adaptIcuPlurals } from './translation-message';
-import type { ExportOptions, MessageRecord } from './types';
+import type { ExportOptions, ImportOptions, MessageRecord } from './types';
 
 export type HandoffOptions = { directory?: string; };
 type Manifest = {
@@ -145,8 +145,7 @@ export async function exportHandoff(
     string,
     { templates?: Record<string, string>; context?: string; notes?: string[]; meta?: MessageRecord['meta']; }
   > = {};
-  const plural = options.plural ?? configuredConverter(config.converter, 'handoff')?.plural ??
-    config.translation?.plural ?? true;
+  const plural = exportPlural(config, configuredConverter(config.converter, 'handoff'), options);
   for (const language of prepared.languages.targets) {
     const paths = getPaths(prepared, language);
     const auto = await readRecords(paths.auto, messages);
@@ -292,11 +291,13 @@ function validateManifest(value: unknown): asserts value is Manifest {
 
 export async function importHandoff(
   config: I18nConfig,
-  options: HandoffOptions = {},
+  options: ImportOptions = {},
   report?: Reporter,
 ): Promise<void> {
   const prepared = prepareConfig(config);
   const root = directory(config, options);
+  const to = importDestination(config, options);
+  const other = to === 'auto' ? 'manual' : 'auto';
   let manifest: Manifest;
   try {
     const value = parseJson(await contents(path.join(root, 'manifest.json')));
@@ -352,8 +353,8 @@ export async function importHandoff(
   }
   for (const [language, entry] of Object.entries(manifest.languages)) {
     const paths = getPaths(prepared, language);
-    const before = await contents(paths.manual!);
-    if (digest(before) !== entry.manual || digest(await contents(paths.auto!)) !== entry.auto) {
+    const before = await contents(paths[to]!);
+    if (digest(before) !== entry[to] || digest(await contents(paths[other]!)) !== entry[other]) {
       throw new Error(
         `Handoff is stale: ${language} translation layers changed. Export a fresh handoff. No translations were changed.`,
       );
@@ -425,14 +426,16 @@ export async function importHandoff(
         details: identical.map((key) => `${language}.json / ${key}`),
       });
     }
-    const merged = new Map(manual.map((item) => [item.id, item]));
+    const merged = new Map((to === 'auto' ? auto : manual).map((item) => [item.id, item]));
     for (const [id, translation] of replacements) merged.set(id, { ...byId.get(id)!, translation, origin: 'imported' });
-    const after = serializeJsonl([...merged.values()].map((item) =>
-      item.context
-        ? [item.context, item.source, item.translation]
-        : [item.source, item.translation]
-    ));
-    pending.push({ file: paths.manual!, before, after });
+    const after = serializeJsonl(
+      [...merged.values()].sort(compareMessages).map((item) =>
+        item.context
+          ? [item.context, item.source, item.translation]
+          : [item.source, item.translation]
+      ),
+    );
+    pending.push({ file: paths[to]!, before, after });
     importedCount += replacements.size;
     report?.({
       type: 'info',

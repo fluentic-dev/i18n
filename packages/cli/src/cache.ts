@@ -9,6 +9,18 @@ import { hashText } from './hash';
 import { getPaths, recordId, writeJson } from './store';
 import type { MessageRecord } from './types';
 
+const collator = new Intl.Collator('en');
+
+function compareText(a: string, b: string): number {
+  if (a === b) return 0;
+  // Distinct keys can collate equally, for example composed and decomposed accents.
+  return collator.compare(a, b) || (a < b ? -1 : 1);
+}
+
+export function compareMessages(a: MessageRecord, b: MessageRecord): number {
+  return compareText(a.context ?? '', b.context ?? '') || compareText(a.source, b.source);
+}
+
 const CACHE_VERSION = 6;
 export type ExtractStats = { files: number; cached: number; parsed: number; skipped: number; removed: number; };
 
@@ -196,7 +208,5 @@ export async function extractWithCache(
     for (const diagnostic of entries) onDiagnostic?.(file, diagnostic);
   }
   onSummary?.(stats);
-  return [...messages.values()].sort((a, b) =>
-    (a.context ?? '').localeCompare(b.context ?? '') || a.source.localeCompare(b.source)
-  );
+  return [...messages.values()].sort(compareMessages);
 }

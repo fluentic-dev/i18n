@@ -4,7 +4,15 @@ import path from 'node:path';
 import { validateConverter } from './converter';
 import { displayPath } from './display-path';
 import { contextualError } from './errors';
-import type { Converter, JsonValue, TranslationOptions, TranslationRequest, Translator } from './types';
+import type {
+  Converter,
+  ConverterOptions,
+  ImportOptions,
+  JsonValue,
+  TranslationOptions,
+  TranslationRequest,
+  Translator,
+} from './types';
 import { validateTranslationOptions, validateTranslators } from './validate-translators';
 
 export type { MessageMatchRule, ParameterCheck, ParameterChecks, ParameterSkipRule } from '@fluentic/i18n-compiler';
@@ -48,6 +56,10 @@ export type I18nConfig = {
   translator?: Translator | Translator[];
   /** Resolve providers once per automatic translation run. Takes precedence over translator. */
   getTranslator?: (context: Pick<TranslationRequest, 'env'>) => I18nConfig['translator'];
+  /** Default plural templates for exports. Individual converters can override this. */
+  export?: ConverterOptions;
+  /** Destination for all imports. Defaults to auto. */
+  import?: Pick<ImportOptions, 'to'>;
   /** Named exchange converters. A matching name replaces the built-in converter entirely. */
   converter?: Converter | Converter[];
   hashes?: boolean;
@@ -276,6 +288,21 @@ export function validateConfig(config: I18nConfig): void {
   }
   if ('translate' in config) fail('translate', 'is not supported; use translator');
   if ('plural' in config) fail('plural', 'is not supported; use translation.plural');
+  if (config.export !== undefined) {
+    if (!object(config.export)) fail('export', 'must be an object');
+    for (const key of Object.keys(config.export)) {
+      if (key !== 'plural') fail('export.' + key, 'is not supported');
+    }
+    validateTranslationOptions(config.export, 'export');
+  }
+  if (config.import !== undefined) {
+    if (!object(config.import)) fail('import', 'must be an object');
+    for (const key of Object.keys(config.import)) {
+      if (key !== 'to') fail('import.' + key, 'is not supported');
+    }
+    const { to } = config.import;
+    if (to !== undefined && to !== 'auto' && to !== 'manual') fail('import.to', 'must be "auto" or "manual"');
+  }
   if (config.translation !== undefined) {
     if (!object(config.translation)) fail('translation', 'must be an object');
     for (const key of Object.keys(config.translation)) {
