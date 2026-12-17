@@ -6,6 +6,12 @@ The package keeps translation providers and format converters as functions. The 
 
 The optional top-level `meta` field on `defineConfig` accepts any JSON value. For example, a project script that imports the config can read `meta: { team: 'localization' }`. The CLI ignores this field during extraction, translation, linting and merge. It does not copy it into `translations/meta.jsonl` or send it to providers. To attach context to individual messages, use message-level notes or metadata.
 
+## Source context for automatic translation
+
+Use `createDeepLTranslator({ sourceContext: true })` to send a concise hint built locally from each message's notes, file name, enclosing scope, UI and nearby messages. Identical hints share requests. For custom providers, `defineTranslator({ sourceContext: true, translate })` adds `item.sourceContext.text` and `item.sourceContext.occurrences`. Each occurrence includes its own text, location and structured fields. Use `.context()` for distinct meanings and `.note()` for translator instructions.
+
+Context is opt-in. For exports, use `export.sourceContext` or `--source-context`. Imports ignore generated hints. Mark one note with `{ exclusive: true }` to keep every note in the chain and skip inferred context for that use. Generated hints can disclose names and nearby messages. Source views require a separate option and stay out of DeepL requests. See [source context](https://fluenticstack.com/i18n/docs/cli/source-context/) for modes, privacy controls and examples.
+
 ## Move translations between layers
 
 ```sh
@@ -33,7 +39,7 @@ Color is automatic for terminals and disabled for redirected output. Use `--no-c
 
 ## Built-in exchange formats
 
-Use `json`, `csv`, `xliff`, or `handoff` without converter configuration:
+Use `json`, `csv`, `xliff`, `po`, or `handoff` without converter configuration:
 
 ```sh
 pnpm exec fluentic-i18n extract
@@ -52,7 +58,9 @@ fluentic-i18n import json --to manual
 fluentic-i18n import handoff --to auto
 ```
 
-All exchange commands print their exchange folder relative to the working directory when shorter, marked `(default)` when no CLI folder option is supplied. The default is `<output>/<dirs.exports>/<converter>`. Explicit folder options also work for custom converters. JSON/CSV/XLIFF include all current messages and effective translations; `handoff` exports only missing translations. General imports validate all locale files and source identities before writing, but do not apply the handoff's snapshot/ICU checks. Partial rows are supported; an empty translation clears the entry in the selected file. Import retains the source catalog's notes and metadata.
+All exchange commands print their exchange folder relative to the working directory when shorter, marked `(default)` when no CLI folder option is supplied. The default is `<output>/<dirs.exports>/<converter>`. Explicit folder options also work for custom converters. By default, JSON, CSV, PO and XLIFF include all messages and handoff includes missing messages. General imports validate all locale files and source identities before writing, but do not apply the handoff's snapshot/ICU checks. Partial rows are supported; an empty translation clears the entry in the selected file. Import retains the source catalog's notes and metadata.
+
+Use `export csv --from auto --include translated` to review automatic translations. Choose `merged` (manual first, then automatic), `manual` or `auto` with `--from`. Filter that layer with `--include all|missing|translated`. Each flag overrides the corresponding converter option, then `export.from` or `export.include` in config. All formats default to `merged`. Import defaults to `--to auto` independently of export.
 
 Use `converter` for one converter or an array. Import `defineConverter` from `@fluentic/i18n-cli` for custom formats. Import `createJsonConverter`, `createCsvConverter`, `createXliffConverter` and `createHandoffConverter` from `@fluentic/i18n-cli/converters` to configure built-ins.
 
@@ -81,18 +89,18 @@ pnpm exec fluentic-i18n import handoff --input ./translation-handoff
 pnpm exec fluentic-i18n merge
 ```
 
-Without `--output` or `--input`, the folder defaults to `<output>/<dirs.exports>/handoff` (`i18n/data/exports/handoff` with default configuration). Every export refreshes `input/` with only currently missing translations, removing previous input files and obsolete context. You can reuse the same folder. `output/` is preserved byte-for-byte so the coding agent can reuse and update prior results. Short keys remain stable for the same source identity and retired keys are never reassigned. The guide tells the agent to remove output keys/files that are absent from the new input before importing. If nothing is missing, export clears `input/` and reports that there is no work; existing output is still preserved.
+Without `--output` or `--input`, the folder defaults to `<output>/<dirs.exports>/handoff` (`i18n/data/exports/handoff` with default configuration). Every export refreshes `input/` with the selected messages, removing previous input files and obsolete context. You can reuse the same folder. `output/` is preserved byte-for-byte so the coding agent can reuse and update prior results. Short keys remain stable for the same source identity and retired keys are never reassigned. The guide tells the agent to remove output keys/files that are absent from the new input before importing. If no messages match, export clears `input/` and reports that there is no work; existing output is still preserved.
 
 ```text
 translation-handoff/
   manifest.json
-  context.json       # only when messages have context, notes, or metadata
+  context.json       # optional hints and existing translations
   input/fr.json
   input/ja.json
   output/            # agent writes matching locale files here
 ```
 
-Each input is a flat object such as `{"m0":"Pay {amount}"}`. Output uses the same keys and translated values, for example `{"m0":"Payer {amount}"}`. Short IDs are local to the handoff; the manifest maps them back to source messages, including context. Context is stored once across locales. The printed prompt contains absolute input/output paths and the required JSON and ICU rules. The agent does not need to read the manifest.
+Each input is a flat object such as `{"m0":"Pay {amount}"}`. Output uses the same keys and translated values, for example `{"m0":"Payer {amount}"}`. Short IDs are local to the handoff; the manifest maps them back to source messages, including context. Context is stored once across locales. When reviewing translated messages, `input/` retains the source text and `context.json` provides existing translations under `[key].translations[languageId]`. The printed prompt contains absolute input/output paths and the required JSON and ICU rules. The agent does not need to read the manifest.
 
 Import validates the whole batch before changing the destination files. It rejects missing/extra files or keys, duplicate JSON keys, empty/non-string values, invalid ICU syntax, changed placeholders/tags/formatting contracts, unsafe locale paths, and symbolic links. Target-language plural categories can differ. Identical source and translation values produce warnings. Validation checks structure, not translation quality.
 

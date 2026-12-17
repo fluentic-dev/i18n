@@ -13,7 +13,7 @@ Keep `t.msg()`, `t.text()`, and `t.jsx()` in source. The plugin compiles static 
 
 The compiler preserves `t.jsx(() => element)` as a reactive boundary and compiles message calls nested inside its callback normally. In client-binding modes such as Next.js, those nested `t.text()` calls do not add a whole-component subscription; the callback boundary remains the sole subscriber.
 
-The compiled message runtime measures about **2.4 KB gzip**. A typical React setup including the manager, translation loading, language switching, state observation, and JSX rendering measures about **4.5 KB gzip**. These sizes exclude React, catalogs, and the compiled fallback data emitted for each message. They are not claims about total application size or benchmark parity with another library.
+The compiled message runtime measures about **3.0 KB gzip**. A typical React setup including the manager, translation loading, language switching, state observation, and JSX rendering measures about **5.1 KB gzip**. These sizes exclude React, catalogs, and the compiled fallback data emitted for each message. They are not claims about total application size or benchmark parity with another library.
 
 Compilation is optional. The normal runtime remains useful for apps that want no build integration or need dynamic ICU source strings. Both paths keep the same authoring API and platform adapters. See the [React web](./react-web), [React Native / Expo](./react-native), and [Next.js](./nextjs) setup guides, or [configuration examples for each bundler](./bundlers).
 
@@ -143,18 +143,22 @@ The workspace's `pnpm test:bundles` bundles the packaged ESM entrypoints with es
 
 | Export set                                         | Minified bytes | Gzip bytes |
 | -------------------------------------------------- | -------------: | ---------: |
-| Dynamic `t`                                        |         50,269 |     15,681 |
-| Compiled `t`                                       |          6,002 |      2,431 |
-| Compiled `t` + manager + state (typical React app) |         12,255 |      4,472 |
-| Dynamic `t` + manager + state (typical React app)  |         56,490 |     17,807 |
-| Compiled React app + registry + localStorage       |         12,862 |      4,656 |
-| Compiled `t` + all Next.js client exports          |         14,153 |      5,017 |
-| Compiled `t` + all RN exports + storage wrapper    |         13,809 |      4,950 |
-| Compiled `t` + all web adapter exports             |         15,268 |      5,356 |
-| All web adapter exports alone                      |          9,528 |      3,415 |
-| Manager factory alone                              |          5,527 |      2,151 |
-| Registry alone                                     |            606 |        344 |
+| Dynamic `t`                                        |         52,919 |     16,565 |
+| Compiled `t`                                       |          7,977 |      3,038 |
+| Compiled `t` + manager + state (typical React app) |         14,413 |      5,129 |
+| Dynamic `t` + manager + state (typical React app)  |         59,304 |     18,728 |
+| Compiled React app + registry + localStorage       |         15,020 |      5,317 |
+| Compiled `t` + all Next.js client exports          |         16,312 |      5,675 |
+| Compiled `t` + all RN exports + storage wrapper    |         15,967 |      5,613 |
+| Compiled `t` + all web adapter exports             |         17,941 |      6,245 |
+| All web adapter exports alone                      |         10,214 |      3,701 |
+| Manager factory alone                              |          5,662 |      2,195 |
+| Registry alone                                     |            607 |        344 |
 
-Measured on 2026-11-21. The bundle check asserts that compiled/runtime-management outputs contain no ICU parser, `intl-messageformat`, Babel code, or dynamic message hasher. Compiler tooling is loaded only by build entrypoints. Importing only the registry from the normal core entrypoint also tree-shakes away the dynamic formatter.
+Measured on 2026-12-17. The bundle check asserts that compiled/runtime-management outputs contain no ICU parser, `intl-messageformat`, Babel code, or dynamic message hasher. Compiler tooling is loaded only by build entrypoints. Importing only the registry from the normal core entrypoint also tree-shakes away the dynamic formatter.
 
 The compiled `t` measurement retains the whole API, including descriptor handling, parameter validation, rich tags, format caching, runtime lookup, and the compact interpreter. It does not include catalog loading or React itself. The typical React measurement adds `I18nManager` and `I18nState` from the web adapter, including automatic JSX subscriptions. The RN figure excludes AsyncStorage; the Next.js figure covers client code only.
+
+## Build-time compiler measurements
+
+Run `pnpm build:packages` followed by `pnpm bench:compiler` from the repository root. The script measures the compiler's Node entry point both with dependencies external and with dependencies bundled. It times extraction, usage collection, TSX transformation, and catalog compilation separately. The compiler runs during development and builds. Its size is excluded from the browser measurements above.

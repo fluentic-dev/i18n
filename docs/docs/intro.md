@@ -14,6 +14,8 @@ Write translatable messages directly where you use them. Use `t.jsx()` inside JS
 
 Manual translations are first-class: a team can translate every message manually, use an automatic provider, or combine both. Automatic translation is optional; no provider is configured by default.
 
+Bring your own API key or [write a translator](./cli/translators) in TypeScript. With [source context](./cli/source-context) enabled, the CLI gathers hints from every use of a message. A button label and its neighboring messages can explain what “Order” means. Add `.note()` when the intent needs clarification.
+
 The CLI keeps shared metadata plus three files for each target language:
 
 - `meta.jsonl` stores each source message's notes and structured metadata once.
@@ -37,7 +39,7 @@ Choose a setup guide: [React web / Vite](./runtime/react-web), [React Native / E
 
 Enable `compiled: true` and add a [build plugin](./runtime/bundlers) to remove the ICU parser from your shipped runtime. Keep writing the same message API and importing `t` from `@fluentic/i18n`. Automatic and manual translation files stay readable; the CLI emits compact merged catalogs.
 
-The compiled message runtime is about 2.4 KB gzip; a typical React setup with loading, switching, observable state, and JSX rendering is about 4.5 KB gzip, excluding React and message data. See [the compiler guide](./runtime/compilation) for setup, tradeoffs, and measurement details.
+The compiled message runtime is about 3.0 KB gzip; a typical React setup with loading, switching, observable state, and JSX rendering is about 5.1 KB gzip, excluding React and message data. See [the compiler guide](./runtime/compilation) for setup, tradeoffs, and measurement details.
 
 ## Render an inline message
 

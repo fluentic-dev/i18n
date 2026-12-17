@@ -139,6 +139,8 @@ See [read-only lint checks](./overview#read-only-lint-checks) for matching rules
 
 ## Build-time configuration
 
+Set `export.from` to `merged` (default), `manual` or `auto`. Set `export.include` to `all`, `missing` or `translated`. Handoff defaults to `missing` and other formats default to `all`. See [Select messages for export](./formats#select-messages-for-export) for converter overrides and examples.
+
 Set `export.plural` to control plural templates independently of automatic translation. Export checks the CLI flags first, then the converter's `plural` option, then `export.plural`, then `translation.plural`. The default is `true`.
 
 Set `import.to` to `'auto'` (the default) or `'manual'` for all converters. For example, this project imports into the manual file unless the command includes `--to auto`.
@@ -151,7 +153,7 @@ export default defineConfig({
 });
 ```
 
-Omit `translator` for a manual-only workflow. `update` still extracts and merges; it makes no provider requests. Export/import commands include `json`, `csv`, `xliff`, and `handoff`; no `converter` entry is required for these. Register a matching name in `converter` to override a built-in, or a new name to add another format. See [converters](./formats).
+Omit `translator` for a manual-only workflow. `update` still extracts and merges; it makes no provider requests. Export/import commands include `json`, `csv`, `xliff`, `po`, and `handoff`; no `converter` entry is required for these. Register a matching name in `converter` to override a built-in, or a new name to add another format. See [converters](./formats). Enable [source context](./source-context) separately for translators and exports.
 
 Import the CLI only in tooling, configuration, or build scripts. Load the resulting merged catalogs with the runtime package. Provider credentials belong in the environment of the CLI process.
 

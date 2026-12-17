@@ -22,7 +22,7 @@ export function CompilerSection() {
       <div className={styles.compilerSizes}>
         <div>
           <strong>
-            ~2.4 KB <small>gzip</small>
+            ~3.0 KB <small>gzip</small>
           </strong>
           <span>Compiled message runtime</span>
           <p>
@@ -31,7 +31,7 @@ export function CompilerSection() {
         </div>
         <div>
           <strong>
-            ~4.5 KB <small>gzip</small>
+            ~5.1 KB <small>gzip</small>
           </strong>
           <span>Working React i18n setup</span>
           <p>

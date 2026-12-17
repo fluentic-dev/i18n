@@ -36,7 +36,7 @@ t.context('checkout')
   .jsx('Continue');
 ```
 
-Notes accumulate along the chain. They don't change the rendered message or its identity. When the same identity appears several times, the current extractor keeps one record rather than combining notes; define a shared descriptor when you want one authoritative set of instructions.
+Notes accumulate along the chain. They don't change the rendered message or its identity. Repeated uses of one identity share a record with deduplicated notes. Use `.note('Use a verb', { exclusive: true })` to keep all notes in the chain and skip inferred hints for that occurrence. See [Source context](../cli/source-context).
 
 ## Attach structured metadata
 

@@ -193,6 +193,10 @@ The CLI groups messages with the same trimmed context before applying the batch 
 
 Keep the `id` unchanged in every result. The CLI restores protected syntax and checks each complete message against the source ICU contract before saving it. Review the translated wording before shipping a catalog.
 
+## Source context
+
+Enable `createDeepLTranslator({ sourceContext: true })` or set `sourceContext` on `defineTranslator` to use hints from the code. Custom translators receive a combined hint and individual occurrences. See [Source context](./source-context) for precise notes, options, privacy and export examples.
+
 ## Missing translations and merge behavior
 
 For each target language, the CLI calls the translator with messages that have no translation in either the manual or automatic layer. Returned translations are written to the automatic layer; existing manual translations are never replaced. Results with an empty translation are ignored, and unknown IDs are not added to the catalog.

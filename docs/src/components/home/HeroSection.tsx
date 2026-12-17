@@ -22,8 +22,8 @@ export function HeroSection() {
         </Heading>
         <p className={styles.heroAudience}>For React, React Native, and Next.js.</p>
         <p className={styles.lede}>
-          Write messages inline in the code that renders or returns them. Fluentic brings ICU formatting, typed
-          descriptors, catalog extraction, and translation tools into one practical workflow.
+          Write messages inline with a small, typed API. The CLI can use nearby code to guide automatic translation.
+          Bring your own API key or write a translator in TypeScript.
         </p>
         <div className={styles.actions}>
           <Link className={styles.primary} to='/docs/intro'>

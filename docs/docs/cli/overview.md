@@ -270,7 +270,7 @@ Run it again whenever messages change. Matching manual translations are retained
 | `pnpm i18n export <converter>` | Export readable translations through a built-in or configured converter               |
 | `pnpm i18n import <converter>` | Import into `auto.jsonl` by default. Use `--to manual` for reviewed text.             |
 
-JSON, CSV, XLIFF, and `handoff` exchange are built in; use `--output <folder>` for export and `--input <folder>` for import. Add or override formats with [import/export converters](./formats). Publish `merged.jsonl` and configure a [runtime loader](../runtime/loading) separately; the CLI does not load catalogs into your app.
+JSON, CSV, PO, XLIFF, and `handoff` exchange are built in; use `--output <folder>` for export and `--input <folder>` for import. Add or override formats with [import/export converters](./formats). Publish `merged.jsonl` and configure a [runtime loader](../runtime/loading) separately; the CLI does not load catalogs into your app.
 
 For detailed configuration, see [CLI configuration](./configuration). For provider behavior and custom translators, see [Translation services](./translators).
 

@@ -17,7 +17,8 @@ Most i18n libraries help you render translated strings. Fluentic covers the work
 
 - Write messages where you use them. No key-naming system or separate message registry is required.
 - Extract messages from your source code with a small CLI command.
-- Let Google Translate, DeepL, or your own translator create the first draft.
+- Bring your own API key or implement a translator in TypeScript.
+- Enable [source context](./docs/docs/cli/source-context.md) to give DeepL or your own provider hints from every place a message is defined.
 - Keep human translations separate, so automatic updates never overwrite approved work.
 - Store one message per JSONL line to keep Git diffs and merges readable.
 - Export to external formats for translators, agencies, or translation platforms.

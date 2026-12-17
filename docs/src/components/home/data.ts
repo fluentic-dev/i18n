@@ -169,7 +169,7 @@ pnpm i18n update
     icon: 'translate',
     title: 'Translate with the service you choose',
     text:
-      'Use Google Translate, DeepL, or another configured service to translate extracted messages. Use `defineTranslator()` when you want to connect your own provider.',
+      'Bring your own API key or connect a provider with `defineTranslator()`. Enable `sourceContext` to give DeepL or your own translator hints from each message’s usage.',
     language: 'typescript',
     code: `import { defineConfig } from '@fluentic/i18n-cli';
 import { createGoogleTranslator } from '@fluentic/i18n-cli/translators';
@@ -271,8 +271,8 @@ export const faqs = [
     'No. The default runtime formats ICU strings with IntlMessageFormat. Enable `compiled: true` and add a build plugin when you want compact catalogs and no runtime ICU parser. Your source-level message API stays the same; automatic and manual translations stay readable.',
   ],
   [
-    'What does the ~2.4 KB size include?',
-    'It is the gzipped compiled message runtime, including the full `t` API and compact ICU formatting. A typical React setup with catalog loading, language switching, state observation, and JSX rendering measures ~4.5 KB gzip. React, catalogs, per-message fallback data, and application loader code are additional.',
+    'What does the ~3.0 KB size include?',
+    'It is the gzipped compiled message runtime, including the full `t` API and compact ICU formatting. A typical React setup with catalog loading, language switching, state observation, and JSX rendering measures ~5.1 KB gzip. React, catalogs, per-message fallback data, and application loader code are additional.',
   ],
   [
     'Why is `t.msg()` separate from `t.jsx()` and `t.text()`?',
