@@ -179,3 +179,9 @@ t.jsx(layoutMessage, { layout: false, name: 'Room' });
 t.msg('See {layout}', { layout: layoutElement });
 // @ts-expect-error Binding values must work with both renderers.
 t.msg(layoutMessage, { layout: layoutElement, name: 'Room' });
+
+t.note('One').note('Two', { exclusive: true }).note('Three').text('Save');
+// @ts-expect-error Omit the option to retain inferred context.
+t.note('Two', { exclusive: false });
+// @ts-expect-error The options object must declare exclusivity.
+t.note('Two', {});

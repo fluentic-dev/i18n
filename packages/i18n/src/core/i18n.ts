@@ -46,7 +46,8 @@ type ScopedMessageApi<JsxOutput = unknown> = MessageApi<JsxOutput> & ((name: str
 
 export type MessageApi<JsxOutput = unknown> = {
   context(name: string): ScopedMessageApi<JsxOutput>;
-  note(note: string): ScopedMessageApi<JsxOutput>;
+  /** An exclusive note keeps all chained notes and suppresses inferred context for this use. */
+  note(note: string, options?: { exclusive: true; }): ScopedMessageApi<JsxOutput>;
   meta(meta: MessageMeta): ScopedMessageApi<JsxOutput>;
   msg: MessageFactory;
   text: TextRenderer;
@@ -81,7 +82,13 @@ export function createT({ getText, getJsx }: Formatting): TApi<I18nJsxOutput, I1
       context(name) {
         return createScope({ ...scope, context: scope.context ? `${scope.context}.${name}` : name });
       },
-      note(note) {
+      note(note, options) {
+        if (
+          arguments.length > 1 &&
+          (arguments.length !== 2 || options?.exclusive !== true || Object.keys(options).length !== 1)
+        ) {
+          throw new Error('[i18n] note options must be { exclusive: true }');
+        }
         return createScope({ ...scope, notes: [...scope.notes, note] });
       },
       meta(meta) {

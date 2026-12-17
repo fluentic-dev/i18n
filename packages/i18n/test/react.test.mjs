@@ -480,3 +480,10 @@ test('direct JSX elements and renderer-dependent schemas work in raw and compact
     await act(async () => root.unmount());
   }
 });
+
+test('exclusive note options keep the rendered message and reject invalid flags', () => {
+  assert.equal(t.note('First').note('Second', { exclusive: true }).note('Third').text('Exact label'), 'Exact label');
+  for (const options of [{ exclusive: false }, {}, { exclusive: true, extra: true }, null]) {
+    assert.throws(() => t.note('Invalid', options), /exclusive: true/);
+  }
+});
