@@ -18,6 +18,7 @@
     "build:packages": "pnpm --filter './packages/*' -r build",
     "build:examples": "pnpm --filter '@example/*' -r build",
     "test:bundles": "node scripts/measure-bundles.mjs",
+    "bench:compiler": "node scripts/benchmark-compiler.mjs",
     "test": "pnpm build:packages && pnpm --filter @fluentic/i18n test && pnpm --filter @fluentic/i18n-web test && pnpm --filter @fluentic/i18n-compiler test && pnpm test:examples && node --test tests/*.test.mjs && pnpm test:bundles",
     "test:next": "pnpm --filter @fluentic/i18n-nextjs build && pnpm --filter @example/nextjs build:cookie && TEST_LANGUAGE_MODE=cookie node scripts/test-next.mjs && pnpm --filter @example/nextjs build:url && TEST_LANGUAGE_MODE=url node scripts/test-next.mjs",
     "changeset": "changeset",
