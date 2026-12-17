@@ -16,6 +16,7 @@ export function defineTranslator(options: TranslatorOptions): DefinedTranslator 
     plural: options.plural,
     translate: options.translate,
     support: options.support,
+    context: options.context,
     batch: options.batch ?? 50,
     xml: options.xml ?? false,
   });

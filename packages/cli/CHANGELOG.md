@@ -1,5 +1,15 @@
 # @fluentic/i18n-cli
 
+## 0.1.0-beta.16
+
+### Patch Changes
+
+- Use `{arg0}` in place of the temporary `{0}` example that DeepL can omit when translating into Croatian. Original ICU argument names and validation are unchanged.
+
+  Set `context` on `defineTranslator` to provide a shared hint or derive one per source message. The CLI batches matching hints together and DeepL receives the hint separately from the translated text.
+
+The CLI continues to use `@fluentic/i18n-compiler@0.1.0-beta.14`.
+
 ## 0.1.0-beta.15
 
 ### Patch Changes

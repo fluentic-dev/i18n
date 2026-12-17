@@ -1,5 +1,5 @@
 import { validateXml } from './translator-xml';
-import type { TranslationOptions, Translator } from './types';
+import type { TranslationOptions, Translator, TranslatorOptions } from './types';
 
 export function validateTranslators(configured: Translator | Translator[] | undefined, name: string): void {
   if (configured === undefined) return;
@@ -23,7 +23,13 @@ export function validateTranslators(configured: Translator | Translator[] | unde
   }
 }
 
-export function validateTranslationOptions(options: TranslationOptions, field: string) {
+export function validateTranslationOptions(
+  options: TranslationOptions & Pick<TranslatorOptions, 'context'>,
+  field: string,
+) {
+  if (options.context !== undefined && typeof options.context !== 'string' && typeof options.context !== 'function') {
+    throw new Error(field + '.context must be a string or function');
+  }
   const { batch, concurrency, plural } = options;
   if (batch !== undefined && batch !== false && (!Number.isSafeInteger(batch) || batch < 1)) {
     throw new Error(field + '.batch must be a positive integer or false');

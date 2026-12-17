@@ -13,9 +13,9 @@
       "integrity": "sha512-Jgjodm/OiFs9s1f6IUG1rLxNWaZFsJy8nE6zUQrWAaTKhBA/QBBiWiZJuhRNvK/1R0jAL2grRI8ZkqWdKcFdvQ=="
     },
     "@fluentic/i18n-cli": {
-      "version": "0.1.0-beta.15",
-      "checksum": "512f167a1e84f53dd564c4d3d77536b784f6ef144a4960a018a9e613c9c23c88",
-      "integrity": "sha512-PSH28TyPnDXZyhVD2tmDYhjGlGjozuJiOAvrzgMbKTq93QMRCAsnTV4zJ2kzVBppahTUqSx85lM+Dr7+vTJ+Xg=="
+      "version": "0.1.0-beta.16",
+      "checksum": "00cfea58a6351da1081c4915e64381b1ae5d8749d16f87167e1fbc6b0b382ef1",
+      "integrity": "sha512-o59tNyfZtpnr7JOZ4DQpm4rjD+R8UqUDPT9RVJrziv8S8BARpPoRoI4PPfPSJHa60wy3gH9PWr2STj1GI0+oSg=="
     },
     "@fluentic/i18n-nextjs": {
       "version": "0.1.0-beta.8",

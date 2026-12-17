@@ -10,6 +10,7 @@ import { defineTranslator } from './translator';
 import { createContextualIcuToXmlConverter } from './translator-xml';
 import type {
   DeepLTranslatorOptions,
+  DefinedTranslator,
   ProviderTranslatorOptions,
   ProviderTranslatorOptionsFactory,
   TranslationRequest,
@@ -57,16 +58,22 @@ export function createGoogleTranslator(options?: ProviderOptions): Translator {
   });
 }
 
-export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorOptions>): Translator {
+export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorOptions>): DefinedTranslator {
   return defineTranslator({
     batch: 50,
-    xml: { icu: createContextualIcuToXmlConverter({ mappings: { option: { tag: 'option' } } }) },
+    xml: {
+      icu: createContextualIcuToXmlConverter({
+        mappings: { option: { tag: 'option' } },
+        // DeepL can drop the entire inline element around {0} in Croatian.
+        example: ({ defaultValue }) => defaultValue === '{0}' ? '{arg0}' : defaultValue,
+      }),
+    },
     support: (request) =>
       supportsLanguages(request, options, deeplSourceLanguages, deeplTargetLanguages, {
         sources: deeplBetaSourceLanguages,
         targets: deeplBetaTargetLanguages,
       }),
-    translate: async ({ items, sourceLanguageId, targetLanguageId, env }) => {
+    translate: async ({ items, sourceLanguageId, targetLanguageId, env, context }) => {
       const resolved = resolveOptions(options, env);
       const key = resolved.apiKey ?? env(resolved.apiKeyEnv ?? 'DEEPL_API_KEY');
       const endpoint = resolved.endpoint ?? 'https://api-free.deepl.com/v2/translate';
@@ -75,6 +82,7 @@ export function createDeepLTranslator(options?: ProviderOptions<DeepLTranslatorO
         headers: { Authorization: `DeepL-Auth-Key ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: items.map((item) => item.source),
+          context,
           tag_handling_version: 'v2',
           tag_handling: 'xml',
           non_splitting_tags: ['icu', 'tag'],

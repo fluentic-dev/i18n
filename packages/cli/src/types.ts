@@ -11,7 +11,11 @@ export type TranslationTuple =
   | [source: string, translation: string]
   | [context: string, source: string, translation: string];
 export type TranslationResult = { id: string; translation: string; error?: unknown; };
-export type TranslationRequest = TranslationRequestBase & { env: (name: string) => string; };
+export type TranslationRequest = TranslationRequestBase & {
+  env: (name: string) => string;
+  /** Provider context shared by all items in this batch, distinct from catalog keys. */
+  context?: string;
+};
 export type TranslationRequestBase = { sourceLanguageId: string; targetLanguageId: string; items: TranslationItem[]; };
 export type TranslationItem = MessageRecord & {
   /** The complete source message when this item is a literal chunk from an ICU message. */
@@ -44,6 +48,8 @@ export type TranslationOptions = {
 export type TranslatorOptions = TranslationOptions & {
   translate: TranslateFn;
   support?: TranslatorSupportFn;
+  /** Group messages by provider context before batching. Receives the original ICU message. */
+  context?: string | ((item: Readonly<MessageRecord>) => string | undefined);
   /** Accept XML with protected ICU placeholders and rich-text tags instead of literal chunks. */
   xml?: boolean | TranslatorXmlOptions;
 };

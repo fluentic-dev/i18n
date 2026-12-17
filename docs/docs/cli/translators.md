@@ -170,7 +170,26 @@ export default defineConfig({
 
 ## Input records and output validation
 
-Each item contains `id`, `source`, `context`, `notes`, and optional `meta`. A custom translator can forward those details to its service. The built-in Google and DeepL adapters send source strings and language IDs, not notes, context, or metadata.
+Each item contains `id`, `source`, `context`, `notes`, and optional `meta`. The built-in adapters keep catalog context, notes and metadata local by default.
+
+### Give DeepL additional context
+
+Use `defineTranslator` with a shared `context` string or a callback that receives each original message before XML encoding or chunking. DeepL receives this text separately from the text to translate. Use a sentence that explains the surrounding content in the source language.
+
+```ts
+import { defineTranslator } from '@fluentic/i18n-cli';
+import { createDeepLTranslator } from '@fluentic/i18n-cli/translators';
+
+const translator = defineTranslator({
+  ...createDeepLTranslator(),
+  context: ({ source }) =>
+    source.startsWith('{reason} A table')
+      ? 'The first sentence explains why this chart cannot display the selected metrics.'
+      : undefined,
+});
+```
+
+The CLI groups messages with the same trimmed context before applying the batch limit. Blank strings and `undefined` omit context. Unique hints can increase the number of requests. A custom translator receives the shared hint in `request.context` and decides how to use it. The catalog key remains available as `request.items[i].context`. The built-in Google adapter ignores the hint.
 
 Keep the `id` unchanged in every result. The CLI restores protected syntax and checks each complete message against the source ICU contract before saving it. Review the translated wording before shipping a catalog.
 
@@ -185,6 +204,7 @@ For each target language, the CLI calls the translator with messages that have n
 `defineTranslator` accepts the following provider options.
 
 - `support`: whether the provider accepts a language pair. It defaults to accepting every pair.
+- `context` supplies optional provider context as a string or a function of the original message.
 - `concurrency`: maximum simultaneous provider calls for one target language. Defaults to `1`. For example, `batch: false, concurrency: 4` sends one item per call with up to four calls in flight. Progress counts complete source messages. A tagged message counts once all its text chunks are translated. The CLI checkpoints the automatic catalog at about 1% of the missing messages, rounded up. It groups fast responses within 250 ms, flushes immediately when 10 messages are ready, and saves smaller pending groups after five seconds. It also flushes completed messages at language completion or on a provider error. Rerun the command to resume from the last checkpoint.
 - `batch`: maximum number of items per call. It defaults to `50`. Set it to `false` to call the provider once per item.
 - `plural` configures target-language plural adaptation as described above.

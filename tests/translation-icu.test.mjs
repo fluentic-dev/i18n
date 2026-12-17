@@ -60,7 +60,7 @@ test('DeepL only sees XML and text for arguments, plural categories, exact selec
     assert.deepEqual(splitting_tags, ['option']);
     assert.match(text[1], /<icu id="0"><option id="1"><icu id="2">1<\/icu> attention list<\/option>/);
     assert.doesNotMatch(text.join(''), /#|booked|count|plural|=4|other \{/);
-    assert.equal(text[0], '<m><icu id="0">{0}</icu> of <icu id="1">{1}</icu> available nights</m>');
+    assert.equal(text[0], '<m><icu id="0">{arg0}</icu> of <icu id="1">{1}</icu> available nights</m>');
     return Response.json({
       translations: text.map((value) => ({
         text: value.replaceAll(' of ', ' von ').replace('available nights', 'verfügbaren Übernachtungen')
@@ -75,11 +75,11 @@ test('DeepL only sees XML and text for arguments, plural categories, exact selec
   await f.run(createDeepLTranslator({ apiKey: 'test' }));
   assert.deepEqual(await f.rows(), [
     [nights, '{booked} von {available} verfügbaren Übernachtungen'],
-    [lists, '{count, plural, one {# Aufmerksamkeitsliste} other {# Aufmerksamkeitslisten}}'],
     [
       selected,
       '{count, plural, =4 {# von 4 ausgewählt. Entfernen Sie eines, um ein weiteres hinzuzufügen.} one {# von 4 ausgewählt.} other {# von 4 ausgewählt.}}',
     ],
+    [lists, '{count, plural, one {# Aufmerksamkeitsliste} other {# Aufmerksamkeitslisten}}'],
   ]);
 });
 
@@ -319,9 +319,62 @@ test('DeepL keeps articles, rich tags and punctuation around examples, with full
   await f.run(createDeepLTranslator({ apiKey: 'test' }));
   assert.deepEqual(await f.rows(), [
     [expense, '{count, plural, one {# expense was not changed} other {# expenses were not changed}}: {message}'],
-    [date, 'Erstellt am {date} von <author>{name}</author>'],
     [offset, '{n, plural, offset:1 =4 {# people} one {# others} other {# others}}'],
+    [date, 'Erstellt am {date} von <author>{name}</author>'],
   ]);
+});
+
+test('DeepL batches original messages by opt-in context and keeps names out of XML', async (t) => {
+  const f = await fixture(t, ['{reason} A', 'B', '{reason} C', 'D', '{reason} E'], 'hr');
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (_, request) => {
+    const body = JSON.parse(request.body);
+    calls.push(body);
+    return Response.json({ translations: body.text.map((text) => ({ text })) });
+  });
+  await f.run(defineTranslator({
+    ...createDeepLTranslator({ apiKey: 'test' }),
+    batch: 2,
+    context: ({ source }) => source.startsWith('{reason}') ? 'A chart warning.' : undefined,
+  }));
+  assert.deepEqual(calls.map(({ context, text }) => [context, text.length]), [
+    ['A chart warning.', 2],
+    ['A chart warning.', 1],
+    [undefined, 2],
+  ]);
+  for (const call of calls) {
+    for (const text of call.text) {
+      assert.equal(text.includes('{arg0}'), Boolean(call.context));
+      assert.doesNotMatch(text, /reason/);
+    }
+  }
+  assert.equal((await f.rows()).length, 5);
+});
+
+test('translator context is shared by literal chunks and rejects invalid options', async (t) => {
+  const f = await fixture(t, [nights]);
+  const translate = ({ context, items }) => {
+    assert.equal(context, 'Night counts.');
+    return items.map(({ id, source }) => ({ id, translation: source }));
+  };
+  assert.throws(() => defineTranslator({ translate, context: true }), /context must/);
+  await assert.rejects(f.run(defineTranslator({ translate, context: () => 1 })), /context must return/);
+  await f.run(defineTranslator({ translate, context: 'Night counts.', batch: false }));
+  assert.deepEqual(await f.rows(), [[nights, nights]]);
+});
+
+test('DeepL preserves the leading argument in a Croatian sentence', async (t) => {
+  const source = '{reason} A table can show all the selected metrics.';
+  const f = await fixture(t, [source], 'hr');
+  t.mock.method(globalThis, 'fetch', async (_, request) => {
+    const { text } = JSON.parse(request.body);
+    assert.deepEqual(text, ['<m><icu id="0">{arg0}</icu> A table can show all the selected metrics.</m>']);
+    return Response.json({
+      translations: [{ text: '<m><icu id="0">{arg0}</icu> Tablica može prikazati sve odabrane metrike.</m>' }],
+    });
+  });
+  await f.run(createDeepLTranslator({ apiKey: 'test' }));
+  assert.deepEqual(await f.rows(), [[source, '{reason} Tablica može prikazati sve odabrane metrike.']]);
 });
 
 test('DeepL rejects replaced, duplicated or missing examples', async (t) => {
@@ -343,7 +396,7 @@ test('DeepL keeps translated prepositions outside tags that only format an argum
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json({
       translations: [{
-        text: '<m>Mejor mes: <icu id="0">{0}</icu>, <tag id="1"><icu id="2">{2} de</icu></tag> ingresos netos</m>',
+        text: '<m>Mejor mes: <icu id="0">{arg0}</icu>, <tag id="1"><icu id="2">{2} de</icu></tag> ingresos netos</m>',
       }],
     }));
   await f.run(createDeepLTranslator({ apiKey: 'test' }));

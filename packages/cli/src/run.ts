@@ -448,7 +448,7 @@ async function translateLanguage(
   concurrency = translator.concurrency === undefined ? 1 : translator.concurrency,
 ) {
   const translated = new Map<string, TranslationRecord>();
-  const items: TranslationItem[] = [];
+  const groups = new Map<string | undefined, TranslationItem[]>();
   const enabled = typeof translator.xml === 'boolean' ? translator.xml : translator.xml.enabled !== false;
   const collectors = new Map<string, (value: string) => void>();
   for (const original of request.items) {
@@ -469,7 +469,17 @@ async function translateLanguage(
         throw contextualError(`Invalid automatic translation of ${JSON.stringify(original.source)}`, error);
       }
     }
-    if (!remaining) finish();
+    if (!remaining) {
+      finish();
+      continue;
+    }
+    const hint = typeof translator.context === 'function' ? translator.context(original) : translator.context;
+    if (hint !== undefined && typeof hint !== 'string') {
+      throw new Error('Translator context must return a string or undefined');
+    }
+    const context = hint?.trim() || undefined;
+    const items = groups.get(context) ?? [];
+    groups.set(context, items);
     chunks.forEach((source, chunkIndex) => {
       const chunked = !enabled && (chunks.length > 1 || source !== original.source);
       const id = chunked ? original.id + '#chunk-' + chunkIndex : original.id;
@@ -486,7 +496,9 @@ async function translateLanguage(
       });
     });
   }
-  const batches = chunk(items, translator.batch);
+  const batches = Array.from(groups).flatMap(([context, group]) =>
+    chunk(group, translator.batch).map((items) => ({ items, ...(context && { context }) }))
+  );
   const threshold = Math.min(10, Math.ceil(request.items.length / 100));
   let saved = 0;
   let lastSave = performance.now();
@@ -546,7 +558,7 @@ async function translateLanguage(
       active++;
       try {
         progress();
-        const result = await translator.translate({ ...request, items: batches[index] });
+        const result = await translator.translate({ ...request, ...batches[index] });
         if (
           !Array.isArray(result) ||
           result.some((item) => !item || typeof item.id !== 'string' || typeof item.translation !== 'string')
@@ -555,7 +567,7 @@ async function translateLanguage(
             'Invalid translator response. Return an array of { id, translation } objects with string values.',
           );
         }
-        collect(batches[index], result);
+        collect(batches[index].items, result);
       } catch (error) {
         failure ??= { error };
       } finally {

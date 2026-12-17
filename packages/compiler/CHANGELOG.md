@@ -1,5 +1,9 @@
 # @fluentic/i18n-compiler
 
+## 0.1.0-beta.16
+
+No new compiler package. The published version remains `0.1.0-beta.14`.
+
 ## 0.1.0-beta.15
 
 No new compiler package. The published version remains `0.1.0-beta.14`.

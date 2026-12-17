@@ -23,6 +23,7 @@
     "cli-polished-output",
     "cli-translation-progress",
     "compiler-package-filters",
+    "deepl-leading-argument",
     "descriptor-parameter-completions",
     "direct-conditional-messages",
     "environment-translator",
